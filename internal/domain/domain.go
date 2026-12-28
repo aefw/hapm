@@ -23,6 +23,10 @@ type DomainEntry struct {
 	Cert          *Certificate `json:"certificate,omitempty"`
 	AuthGroupID   *int         `json:"id_auth_groups,omitempty"`
 	AuthGroup     *AuthGroup   `json:"auth_group,omitempty"`
+	// AuthExcludePaths: satu path prefix per baris (newline-separated).
+	// Request yang path-nya diawali salah satu baris ini dikecualikan dari
+	// HTTP Basic Auth (http-request auth) walau AuthGroupID terisi.
+	AuthExcludePaths string    `json:"auth_exclude_paths"`
 	HTTPRedirect  bool         `json:"http_redirect"`
 	Enabled       bool         `json:"enabled"`
 	Description   string       `json:"description"`

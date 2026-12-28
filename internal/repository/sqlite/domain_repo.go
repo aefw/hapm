@@ -17,7 +17,7 @@ func NewDomainRepository(db *sql.DB) *DomainRepository {
 
 const domainSelectCols = `
 	SELECT d.id_domains, d.domain_name, d.id_backend_pools, d.ssl_mode,
-	       d.cert_uuid, d.http_redirect, d.enabled, d.description, d.created, d.timestamp,
+	       d.cert_uuid, d.http_redirect, d.enabled, d.description, d.auth_exclude_paths, d.created, d.timestamp,
 	       bp.id_backend_pools, bp.name, bp.description, bp.algorithm,
 	       bp.timeout_connect, bp.timeout_server, bp.health_check,
 	       bp.health_check_type, bp.health_check_config, bp.created, bp.timestamp,
@@ -74,11 +74,11 @@ func (r *DomainRepository) ListEnabled(ctx context.Context) ([]*domain.DomainEnt
 
 func (r *DomainRepository) Create(ctx context.Context, d *domain.DomainEntry) (int, error) {
 	q := `INSERT INTO domains (domain_name, id_backend_pools, ssl_mode, cert_uuid,
-	             id_auth_groups, http_redirect, enabled, description)
-	      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+	             id_auth_groups, http_redirect, enabled, description, auth_exclude_paths)
+	      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	res, err := r.db.ExecContext(ctx, q,
 		d.DomainName, d.BackendPoolID, string(d.SSLMode), d.CertUUID,
-		d.AuthGroupID, boolToInt(d.HTTPRedirect), boolToInt(d.Enabled), d.Description)
+		d.AuthGroupID, boolToInt(d.HTTPRedirect), boolToInt(d.Enabled), d.Description, d.AuthExcludePaths)
 	if err != nil {
 		return 0, fmt.Errorf("domain create: %v", err)
 	}
@@ -88,11 +88,11 @@ func (r *DomainRepository) Create(ctx context.Context, d *domain.DomainEntry) (i
 
 func (r *DomainRepository) Update(ctx context.Context, d *domain.DomainEntry) error {
 	q := `UPDATE domains SET domain_name=?, id_backend_pools=?, ssl_mode=?, cert_uuid=?,
-	             id_auth_groups=?, http_redirect=?, enabled=?, description=?, timestamp=CURRENT_TIMESTAMP
+	             id_auth_groups=?, http_redirect=?, enabled=?, description=?, auth_exclude_paths=?, timestamp=CURRENT_TIMESTAMP
 	      WHERE id_domains=?`
 	_, err := r.db.ExecContext(ctx, q,
 		d.DomainName, d.BackendPoolID, string(d.SSLMode), d.CertUUID,
-		d.AuthGroupID, boolToInt(d.HTTPRedirect), boolToInt(d.Enabled), d.Description, d.ID)
+		d.AuthGroupID, boolToInt(d.HTTPRedirect), boolToInt(d.Enabled), d.Description, d.AuthExcludePaths, d.ID)
 	return err
 }
 
@@ -138,7 +138,7 @@ func scanDomain(s scanner) (*domain.DomainEntry, error) {
 
 	err := s.Scan(
 		&d.ID, &d.DomainName, &d.BackendPoolID, &d.SSLMode,
-		&certUUID, &httpRedirect, &enabled, &desc, &d.Created, &d.Timestamp,
+		&certUUID, &httpRedirect, &enabled, &desc, &d.AuthExcludePaths, &d.Created, &d.Timestamp,
 		&bpID, &bpName, &bpDesc, &bpAlgo,
 		&bpTimeoutConnect, &bpTimeoutServer, &bpHealthCheck,
 		&bpHCType, &bpHCConfig, &bpCreated, &bpTimestamp,

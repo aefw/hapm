@@ -708,6 +708,14 @@ CREATE INDEX IF NOT EXISTS idx_waf_domain_bindings
 		name:    "error_pages_add_401",
 		sql:     `INSERT OR IGNORE INTO error_pages (error_code) VALUES (401);`,
 	},
+	{
+		version: 46,
+		name:    "domains_add_auth_exclude_paths",
+		// auth_exclude_paths: satu path prefix per baris (newline-separated).
+		// Path yang cocok akan dikecualikan dari HTTP Basic Auth (http-request auth)
+		// walau domain tersebut punya id_auth_groups aktif.
+		sql: `ALTER TABLE domains ADD COLUMN auth_exclude_paths TEXT NOT NULL DEFAULT ''`,
+	},
 }
 
 // RunMigrations menjalankan semua migrasi yang belum diaplikasikan.

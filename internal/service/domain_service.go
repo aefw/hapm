@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/aefw/hapm/internal/domain"
 )
@@ -22,6 +23,39 @@ func isValidDomainName(name string) bool {
 		return false
 	}
 	return domainNameRe.MatchString(name)
+}
+
+// authExcludePathRe memvalidasi 1 baris path prefix untuk exclude Basic Auth.
+// Harus diawali "/", hanya karakter aman untuk HAProxy ACL path_beg
+// (tidak boleh spasi, kutip, atau karakter yang bisa merusak directive config).
+var authExcludePathRe = regexp.MustCompile(`^/[a-zA-Z0-9\-_./~]*$`)
+
+// normalizeAuthExcludePaths memvalidasi dan merapikan input textarea
+// (satu path prefix per baris) sebelum disimpan. Baris kosong diabaikan.
+// Frontend hanya kenyamanan UX — validasi ulang di sini WAJIB karena endpoint
+// bisa diakses langsung tanpa lewat form (curl/Postman).
+func normalizeAuthExcludePaths(raw string) (string, error) {
+	lines := strings.Split(raw, "\n")
+	seen := make(map[string]bool, len(lines))
+	var out []string
+	for _, line := range lines {
+		p := strings.TrimSpace(line)
+		if p == "" {
+			continue
+		}
+		if len(p) > 255 {
+			return "", fmt.Errorf("auth_exclude_paths: baris '%s' terlalu panjang (maks 255 karakter)", p)
+		}
+		if !authExcludePathRe.MatchString(p) {
+			return "", fmt.Errorf("auth_exclude_paths: path '%s' tidak valid — harus diawali '/' dan hanya huruf/angka/-/_/./~", p)
+		}
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		out = append(out, p)
+	}
+	return strings.Join(out, "\n"), nil
 }
 
 // domainService implements domain.DomainService
@@ -90,15 +124,21 @@ func (s *domainService) Create(ctx context.Context, req *domain.CreateDomainRequ
 		return nil, errors.New("domain already exists")
 	}
 
+	excludePaths, err := normalizeAuthExcludePaths(req.AuthExcludePaths)
+	if err != nil {
+		return nil, err
+	}
+
 	entry := &domain.DomainEntry{
-		DomainName:    req.DomainName,
-		BackendPoolID: req.BackendPoolID,
-		SSLMode:       req.SSLMode,
-		CertUUID:      req.CertUUID,
-		AuthGroupID:   req.AuthGroupID,
-		HTTPRedirect:  req.HTTPRedirect,
-		Enabled:       req.Enabled,
-		Description:   req.Description,
+		DomainName:       req.DomainName,
+		BackendPoolID:    req.BackendPoolID,
+		SSLMode:          req.SSLMode,
+		CertUUID:         req.CertUUID,
+		AuthGroupID:      req.AuthGroupID,
+		AuthExcludePaths: excludePaths,
+		HTTPRedirect:     req.HTTPRedirect,
+		Enabled:          req.Enabled,
+		Description:      req.Description,
 	}
 
 	id, err := s.repo.Create(ctx, entry)
@@ -158,6 +198,12 @@ func (s *domainService) Update(ctx context.Context, id int, req *domain.CreateDo
 
 	// AuthGroupID: nil pointer = tidak ubah, pointer ke 0 = hapus auth, pointer ke N = set group N
 	entry.AuthGroupID = req.AuthGroupID
+
+	excludePaths, err := normalizeAuthExcludePaths(req.AuthExcludePaths)
+	if err != nil {
+		return nil, err
+	}
+	entry.AuthExcludePaths = excludePaths
 
 	entry.HTTPRedirect = req.HTTPRedirect
 	entry.Enabled = req.Enabled

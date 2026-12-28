@@ -397,6 +397,8 @@ type CreateDomainRequest struct {
 	SSLMode       SSLMode `json:"ssl_mode"`
 	CertUUID      *string `json:"cert_uuid,omitempty"`
 	AuthGroupID   *int    `json:"id_auth_groups,omitempty"` // nil = tanpa auth
+	// AuthExcludePaths: satu path prefix per baris, dikecualikan dari Basic Auth.
+	AuthExcludePaths string `json:"auth_exclude_paths"`
 	HTTPRedirect  bool    `json:"http_redirect"`
 	Enabled       bool    `json:"enabled"`
 	Description   string  `json:"description"`

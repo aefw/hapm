@@ -228,7 +228,8 @@ func (g *generator) Generate(
 		}
 		aclName := "host_auth_" + sanitizeName(d.DomainName)
 		realm := sanitizeName(d.DomainName)
-		sb.WriteString(fmt.Sprintf("    http-request auth realm %s if %s !{ http_auth(%s) } !{ method OPTIONS }\n", realm, aclName, ulName))
+		excludeCond := writeAuthExcludeACL(&sb, d)
+		sb.WriteString(fmt.Sprintf("    http-request auth realm %s if %s !{ http_auth(%s) } !{ method OPTIONS }%s\n", realm, aclName, ulName, excludeCond))
 	}
 
 	// use_backend setelah semua http-request rules (urutan benar untuk HAProxy)
@@ -270,7 +271,8 @@ func (g *generator) Generate(
 			aclName := "host_auth_" + sanitizeName(d.DomainName)
 			realm := sanitizeName(d.DomainName)
 			sb.WriteString(fmt.Sprintf("    acl %s hdr(host) -i %s\n", aclName, d.DomainName))
-			sb.WriteString(fmt.Sprintf("    http-request auth realm %s if %s !{ http_auth(%s) } !{ method OPTIONS }\n", realm, aclName, ulName))
+			excludeCond := writeAuthExcludeACL(&sb, d)
+			sb.WriteString(fmt.Sprintf("    http-request auth realm %s if %s !{ http_auth(%s) } !{ method OPTIONS }%s\n", realm, aclName, ulName, excludeCond))
 		}
 
 		// Routing via hosts.map — satu directive untuk semua domain SSL terminate
@@ -1156,6 +1158,27 @@ func isTCPHealthCheck(t domain.HealthCheckType) bool {
 		return true
 	}
 	return false
+}
+
+// writeAuthExcludeACL menulis ACL path_beg dari d.AuthExcludePaths (jika ada)
+// dan mengembalikan potongan kondisi " !<acl>" untuk ditambahkan ke directive
+// "http-request auth", sehingga request pada path tersebut tidak kena Basic Auth.
+// Mengembalikan string kosong jika domain tidak punya path exclude.
+func writeAuthExcludeACL(sb *strings.Builder, d *domain.DomainEntry) string {
+	paths := strings.Split(strings.TrimSpace(d.AuthExcludePaths), "\n")
+	var valid []string
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p != "" {
+			valid = append(valid, p)
+		}
+	}
+	if len(valid) == 0 {
+		return ""
+	}
+	aclName := "authexcl_" + sanitizeName(d.DomainName)
+	sb.WriteString(fmt.Sprintf("    acl %s path_beg %s\n", aclName, strings.Join(valid, " ")))
+	return " !" + aclName
 }
 
 // sanitizeName mengonversi string menjadi nama yang valid untuk HAProxy config
