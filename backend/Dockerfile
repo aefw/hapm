@@ -4,7 +4,7 @@
 # CGO_ENABLED=0 karena kita pakai modernc.org/sqlite (pure Go, no CGO).
 # TARGETARCH ditetapkan otomatis oleh docker buildx sesuai --platform yang dipilih.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM golang:1.23-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 # Install ca-certificates untuk HTTPS calls (Let's Encrypt ACME)
 RUN apk add --no-cache ca-certificates git

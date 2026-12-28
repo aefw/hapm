@@ -1,6 +1,6 @@
 module github.com/aefw/hapm
 
-go 1.23
+go 1.27
 
 require (
 	golang.org/x/crypto v0.24.0
