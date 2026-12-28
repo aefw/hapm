@@ -1,0 +1,93 @@
+/* Custom styles for Nuwun Framework7 app */
+/**
+ * .dialog.modal-in diposisikan keatas buat antisipasi prompt supaya tidak tertutup keyboard
+ */
+.dialog.modal-in {
+    transform: translate3d(0, -90%, 0) scale(1);
+}
+/* Custom styles */
+
+.uk-link-toggle:hover .uk-link, .uk-link:hover, a:hover {
+    color: var(--f7-button-text-color);
+    -webkit-text-decoration: none;
+    text-decoration: none;
+}
+/* BEGIN Link & Button Hover - Modern Interactive Style */
+.uk-link-toggle .uk-link, .uk-link, a {
+    position: relative;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* Neon Glow Effect (Lebih Eye-catching) */
+.uk-link-toggle:hover .uk-link, .uk-link:hover, a:hover {
+    color: var(--f7-button-text-color);
+    -webkit-text-decoration: none;
+    text-decoration: none;
+    transform: translateY(-1px);
+    text-shadow: 0 0 8px rgba(var(--f7-theme-color-rgb), 0.5);
+    filter: brightness(1.2);
+}
+/* END Link & Button Hover - Modern Interactive Style */
+
+/* BEGIN Button Hover - Interactive Feedback */
+.button, .btn, button, input[type="submit"], input[type="button"] {
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    overflow: hidden;
+}
+
+.button:hover, .btn:hover, button:hover,
+input[type="submit"]:hover, input[type="button"]:hover {
+    transform: translateY(-2px);
+    box-shadow:
+        0 4px 12px rgba(0, 0, 0, 0.15),
+        0 0 20px rgba(var(--f7-theme-color-rgb), 0.3);
+    filter: brightness(1.1);
+}
+
+.button:active, .btn:active, button:active,
+input[type="submit"]:active, input[type="button"]:active {
+    transform: translateY(0);
+    box-shadow:
+        0 2px 4px rgba(0, 0, 0, 0.1),
+        0 0 10px rgba(var(--f7-theme-color-rgb), 0.2);
+}
+/* END Button Hover - Interactive Feedback */
+
+.navbar .navbar-inner .title img.navbar-icon {
+    float: left;
+    height: calc(var(--f7-navbar-height) - (var(--f7-navbar-title-margin-right) * 1.5));
+    margin-right: 8px;
+}
+
+.ptr-preloader {
+    top: calc(var(--f7-ptr-top, 0) * 18);
+}
+
+.swipeout-actions-left .swipeout-delete,
+.swipeout-actions-right .swipeout-delete,
+.swipeout-actions-right .swipeout-delete-action {
+    background: var(--f7-swipeout-delete-button-bg-color);
+}
+
+.icon-f7 {
+    background: url(/icons/favicon.png) no-repeat center;
+}
+
+.blink {
+    animation: blink-animation 1s steps(5, start) infinite;
+    -webkit-animation: blink-animation 1s steps(5, start) infinite;
+}
+@keyframes blink-animation {
+to {
+    visibility: hidden;
+}
+}
+@-webkit-keyframes blink-animation {
+to {
+    visibility: hidden;
+}
+}
+.views, .view {
+    z-index: 999;
+}
+

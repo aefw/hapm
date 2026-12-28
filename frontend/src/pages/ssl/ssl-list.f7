@@ -1,0 +1,548 @@
+<template>
+  <div class="page" data-name="ssl-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">SSL / Certificates</div>
+        <div class="right">
+          <a href="#" class="link icon-only" title="Cari" @click=${toggleSearch}>
+            <i class="material-icons">${showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          <a href="#" class="hapm-btn-primary hapm-navbar-btn"
+            @click=${(e) => { e.preventDefault(); openAddActions(); }}>
+            <i class="material-icons">add</i>
+            <span class="hapm-nav-label">Tambah</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content infinite-scroll-content" @infinite=${onInfinite}>
+
+      ${showSearch ? $h`
+        <div class="hapm-searchbar-wrap">
+          <div class="hapm-searchbar-inner">
+            <i class="material-icons">search</i>
+            <input type="text" class="hapm-searchbar-input" placeholder="Cari nama atau domain…"
+              value="${q}" @input=${onSearch} />
+            ${q ? $h`
+              <a href="#" class="hapm-searchbar-clear"
+                @click=${(e) => { e.preventDefault(); clearSearch(); }}>
+                <i class="material-icons">close</i>
+              </a>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${q && !loading ? $h`
+        <div class="hapm-search-info">${total} hasil untuk "${q}"</div>
+      ` : ''}
+
+      <!-- Banner issuing -->
+      ${hasIssuing ? $h`
+        <div style="margin:8px 16px;padding:10px 14px;border-radius:8px;background:rgba(59,130,246,0.08);border:1px solid rgba(59,130,246,0.2);display:flex;align-items:center;gap:10px;">
+          <span class="preloader" style="width:16px;height:16px;"></span>
+          <span style="font-size:13px;color:#1d4ed8;">Sedang menerbitkan certificate… halaman akan diperbarui otomatis.</span>
+        </div>
+      ` : ''}
+
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : certs.length === 0 ? $h`
+        <div class="hapm-empty">
+          <i class="material-icons">lock</i>
+          <div class="hapm-empty-title">${q ? 'Tidak ada hasil' : 'Belum ada certificate'}</div>
+          <div class="hapm-empty-sub">Klik Tambah untuk membuat certificate baru</div>
+        </div>
+      ` : $h`
+        <div class="hapm-table-wrap">
+          <table class="hapm-table">
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Domain Utama</th>
+                <th>Type</th>
+                <th>Status</th>
+                <th>Expired</th>
+                <th>Sisa</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${certs.map((cert) => $h`
+                <tr>
+                  <td data-label="Nama">
+                    <strong>${cert.name}</strong>
+                    ${cert.error_message ? $h`
+                      <div style="font-size:11px;color:#ef4444;margin-top:2px;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${cert.error_message}">
+                        ${cert.error_message}
+                      </div>
+                    ` : ''}
+                  </td>
+                  <td data-label="Domain" class="hapm-td-mono">${cert.primary_domain || '-'}</td>
+                  <td data-label="Type">
+                    <span class="hapm-badge ${challengeBadge(cert)}">
+                      ${challengeLabel(cert)}
+                    </span>
+                  </td>
+                  <td data-label="Status">
+                    <span class="hapm-badge ${statusBadge(cert.status)}">
+                      ${cert.status === 'issuing' ? $h`
+                        <span class="hapm-badge-dot" style="animation:pulse 1.2s infinite;"></span>
+                      ` : ''}
+                      ${statusLabel(cert.status)}
+                    </span>
+                  </td>
+                  <td data-label="Expired">${formatDateShort(cert.expires_at)}</td>
+                  <td data-label="Sisa">
+                    ${(() => {
+                      const _d = certDaysLeft(cert.expires_at);
+                      if (_d === null) return $h`<span style="color:#94a3b8;">-</span>`;
+                      const _c = _d < 14 ? 'danger' : _d < 30 ? 'warn' : 'ok';
+                      return $h`<span class="hapm-ssl-days ${_c}">${_d} hari</span>`;
+                    })()}
+                  </td>
+                  <td>
+                    <div class="hapm-table-actions">
+                      ${cert.status === 'pending' || cert.status === 'error' ? $h`
+                        <a href="#" class="hapm-btn-icon" title="Issue Certificate"
+                          @click=${(e) => { e.preventDefault(); doIssue(cert); }}>
+                          <i class="material-icons">play_circle</i>
+                        </a>
+                      ` : ''}
+                      ${cert.status === 'active' ? $h`
+                        <a href="#" class="hapm-btn-icon" title="Renew"
+                          @click=${(e) => { e.preventDefault(); doRenew(cert); }}>
+                          <i class="material-icons">autorenew</i>
+                        </a>
+                        <a href="#" class="hapm-btn-icon" title="Deploy ke semua node"
+                          @click=${(e) => { e.preventDefault(); doDeployAll(cert); }}>
+                          <i class="material-icons">cloud_upload</i>
+                        </a>
+                      ` : ''}
+                      ${(cert.status === 'active' || cert.status === 'expired') ? $h`
+                        <a href="#" class="hapm-btn-icon" title="Download File"
+                          @click=${(e) => { e.preventDefault(); doDownload(cert); }}>
+                          <i class="material-icons">download</i>
+                        </a>
+                      ` : ''}
+                      <a href="/ssl/${cert.uuid}" class="hapm-btn-icon" title="Detail">
+                        <i class="material-icons">info</i>
+                      </a>
+                      <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                        @click=${(e) => { e.preventDefault(); doDelete(cert); }}>
+                        <i class="material-icons">delete</i>
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>
+        <div class="hapm-iscroll-indicator" style="${allLoaded ? 'display:none' : ''}"></div>
+      `}
+
+      <!-- ── Add Choice Actions ────────────────────────────── -->
+      <div class="actions-modal" id="ssl-add-actions">
+        <div class="actions-group">
+          <div class="actions-label">Pilih Tipe Certificate</div>
+          <div class="actions-button" @click=${goCreate}>
+            <div class="actions-button-media"><i class="material-icons">lock_open</i></div>
+            <div class="actions-button-text">Let's Encrypt (ACME)</div>
+          </div>
+          <div class="actions-button" @click=${openUploadSheet}>
+            <div class="actions-button-media"><i class="material-icons">upload_file</i></div>
+            <div class="actions-button-text">Upload Manual (PEM)</div>
+          </div>
+        </div>
+        <div class="actions-group">
+          <div class="actions-button color-red">Batal</div>
+        </div>
+      </div>
+
+      <!-- ── Download Certificate Actions ─────────────────── -->
+      <div class="actions-modal" id="ssl-download-actions">
+        <div class="actions-group">
+          <div class="actions-label">Download File Certificate</div>
+          <div class="actions-button" @click=${() => triggerDownload('certificate.pem')}>
+            <div class="actions-button-media"><i class="material-icons">description</i></div>
+            <div class="actions-button-text">
+              certificate.pem / fullchain.pem
+              <span style="font-size:11px;color:#94a3b8;display:block;">Certificate + chain (untuk MikroTik, Nginx, Apache)</span>
+            </div>
+          </div>
+          <div class="actions-button" @click=${() => triggerDownload('private.key')}>
+            <div class="actions-button-media"><i class="material-icons">key</i></div>
+            <div class="actions-button-text">
+              private.key / privkey.pem
+              <span style="font-size:11px;color:#94a3b8;display:block;">Private key</span>
+            </div>
+          </div>
+          <div class="actions-button" @click=${() => triggerDownload('issuer.pem')}>
+            <div class="actions-button-media"><i class="material-icons">verified_user</i></div>
+            <div class="actions-button-text">
+              issuer.pem
+              <span style="font-size:11px;color:#94a3b8;display:block;">Issuer / intermediate CA</span>
+            </div>
+          </div>
+        </div>
+        <div class="actions-group">
+          <div class="actions-label">Salin URL Publik (MikroTik / Scheduler)</div>
+          <div class="actions-button" @click=${() => copyPublicUrl('certificate.pem')}>
+            <div class="actions-button-media"><i class="material-icons">content_copy</i></div>
+            <div class="actions-button-text">Salin URL certificate.pem / fullchain.pem</div>
+          </div>
+          <div class="actions-button" @click=${() => copyPublicUrl('private.key')}>
+            <div class="actions-button-media"><i class="material-icons">content_copy</i></div>
+            <div class="actions-button-text">Salin URL private.key / privkey.pem</div>
+          </div>
+        </div>
+        <div class="actions-group">
+          <div class="actions-button color-red">Batal</div>
+        </div>
+      </div>
+
+      <!-- ── Upload Manual Sheet ───────────────────────────── -->
+      <div class="sheet-modal hapm-sheet-modal" id="ssl-upload-sheet">
+        <div class="sheet-modal-inner" style="max-height:80vh;overflow-y:auto;">
+          <div class="hapm-sheet-content">
+            <div class="hapm-sheet-title">Upload Certificate Manual</div>
+            <div class="list no-hairlines-md" style="margin:0 0 4px;">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Nama <span style="color:#ef4444;">*</span></div>
+                    <div class="item-input-wrap">
+                      <input type="text" placeholder="contoh: example-com-cert"
+                        value="${uploadForm.name}"
+                        @input=${(e) => { uploadForm.name = e.target.value; }} />
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Certificate PEM <span style="color:#ef4444;">*</span></div>
+                    <div class="item-input-wrap">
+                      <textarea rows="5" placeholder="-----BEGIN CERTIFICATE-----"
+                        @input=${(e) => { uploadForm.cert_pem = e.target.value; }}>${uploadForm.cert_pem}</textarea>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Private Key PEM <span style="color:#ef4444;">*</span></div>
+                    <div class="item-input-wrap">
+                      <textarea rows="5" placeholder="-----BEGIN PRIVATE KEY-----"
+                        @input=${(e) => { uploadForm.key_pem = e.target.value; }}>${uploadForm.key_pem}</textarea>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Chain PEM <span style="font-size:11px;color:#94a3b8;">(opsional)</span></div>
+                    <div class="item-input-wrap">
+                      <textarea rows="3" placeholder="-----BEGIN CERTIFICATE-----"
+                        @input=${(e) => { uploadForm.chain_pem = e.target.value; }}>${uploadForm.chain_pem}</textarea>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="hapm-sheet-actions">
+              <button class="button hapm-btn-outline sheet-close" id="ssl-upload-cancel">Batal</button>
+              <button class="button hapm-btn-primary" @click=${doUpload}
+                ${uploadSaving ? 'disabled' : ''}>
+                ${uploadSaving ? $h`<span class="preloader preloader-white" style="width:16px;height:16px;margin-right:6px;"></span>` : ''}
+                Upload
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</template>
+<script>
+  import certificateService from '../../services/certificate.service.js';
+  import { formatDateShort, certDaysLeft } from '../../utils/format.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    let loading       = false;
+    let certs         = [];
+    let q             = '';
+    let start         = 0;
+    const limit       = 20;
+    let total         = 0;
+    let allLoaded     = false;
+    let allowInfinite = true;
+    let showSearch    = false;
+    let searchTimer   = null;
+    let hasIssuing    = false;
+    let refreshTimer  = null;
+    let uploadSaving  = false;
+    let downloadCert  = null;
+
+    let uploadForm = { name: '', cert_pem: '', key_pem: '', chain_pem: '' };
+
+    // ── Helpers ──────────────────────────────────────────────
+    const statusBadge = (s) => ({
+      pending : 'hapm-badge-unknown',
+      issuing : 'hapm-badge-running',
+      active  : 'hapm-badge-success',
+      expired : 'hapm-badge-pending',
+      revoked : 'hapm-badge-unknown',
+      error   : 'hapm-badge-failed',
+    }[s] || 'hapm-badge-unknown');
+
+    const statusLabel = (s) => ({
+      pending : 'Pending',
+      issuing : 'Issuing…',
+      active  : 'Active',
+      expired : 'Expired',
+      revoked : 'Revoked',
+      error   : 'Error',
+    }[s] || s || '-');
+
+    const challengeBadge = (cert) => {
+      if (cert.challenge === 'dns01')  return 'hapm-badge-hc-http';
+      if (cert.challenge === 'http01') return 'hapm-badge-hc-tcp';
+      return 'hapm-badge-hc-none';
+    };
+
+    const challengeLabel = (cert) => {
+      if (cert.provider === 'manual') return 'Manual';
+      if (cert.challenge === 'dns01')  return 'DNS-01';
+      if (cert.challenge === 'http01') return 'HTTP-01';
+      return cert.provider || '-';
+    };
+
+
+    // ── Data Loading ──────────────────────────────────────────
+    const loadData = async (silent = false) => {
+      if (!silent) { loading = true; certs = []; start = 0; allLoaded = false; allowInfinite = true; }
+      $update();
+      try {
+        const res   = await certificateService.getList({ q: q || undefined, start: 0, limit });
+        const items = res.data?.items ?? [];
+        total     = res.data?.total ?? 0;
+        certs     = items;
+        start     = items.length;
+        allLoaded = start >= total;
+        hasIssuing = certs.some(c => c.status === 'issuing');
+      } catch (err) {
+        if (!silent) $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const loadMore = async () => {
+      if (allLoaded || !allowInfinite || loading) return;
+      allowInfinite = false;
+      try {
+        const res   = await certificateService.getList({ q: q || undefined, start, limit });
+        const items = res.data?.items ?? [];
+        total     = res.data?.total ?? 0;
+        certs     = [...certs, ...items];
+        start    += items.length;
+        allLoaded = start >= total;
+        hasIssuing = certs.some(c => c.status === 'issuing');
+      } catch (_) {}
+      finally { allowInfinite = true; $update(); }
+    };
+
+    const startRefreshLoop = () => {
+      stopRefreshLoop();
+      refreshTimer = setInterval(async () => {
+        await loadData(true);
+        if (!hasIssuing) stopRefreshLoop();
+      }, 5000);
+    };
+
+    const stopRefreshLoop = () => {
+      if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+    };
+
+    // ── Events ────────────────────────────────────────────────
+    const onInfinite = () => { if (!loading && !allLoaded && allowInfinite) loadMore(); };
+
+    const onSearch = (e) => {
+      q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadData(), 400);
+    };
+
+    const clearSearch = () => { q = ''; loadData(); };
+
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      showSearch = !showSearch;
+      if (!showSearch && q) { q = ''; loadData(); } else $update();
+    };
+
+    // ── Add actions ───────────────────────────────────────────
+    const openAddActions = () => $f7.actions.open('#ssl-add-actions');
+
+    const goCreate = () => {
+      $f7.actions.close('#ssl-add-actions');
+      $f7router.navigate('/ssl/create');
+    };
+
+    const openUploadSheet = () => {
+      $f7.actions.close('#ssl-add-actions');
+      uploadForm = { name: '', cert_pem: '', key_pem: '', chain_pem: '' };
+      $update();
+      setTimeout(() => $f7.sheet.open('#ssl-upload-sheet'), 200);
+    };
+
+    // ── Upload Manual ─────────────────────────────────────────
+    const doUpload = async () => {
+      if (!uploadForm.name || !uploadForm.cert_pem || !uploadForm.key_pem) {
+        $f7.toast.show({ text: 'Nama, Certificate PEM, dan Private Key wajib diisi', closeTimeout: 3000 });
+        return;
+      }
+      uploadSaving = true;
+      $update();
+      try {
+        await certificateService.upload(uploadForm);
+        $f7.sheet.close('#ssl-upload-sheet');
+        $f7.toast.show({ text: 'Certificate berhasil diupload', closeTimeout: 2500 });
+        await loadData();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal Upload');
+      } finally {
+        uploadSaving = false;
+        $update();
+      }
+    };
+
+    // ── Issue ─────────────────────────────────────────────────
+    const doIssue = (cert) => {
+      $f7.dialog.confirm(
+        `Issue certificate <strong>${cert.name}</strong>?<br><small>Proses ACME membutuhkan beberapa menit.</small>`,
+        'Konfirmasi Issue',
+        async () => {
+          try {
+            await certificateService.issue(cert.uuid);
+            $f7.toast.show({ text: 'Penerbitan certificate dimulai…', closeTimeout: 3000 });
+            await loadData();
+            if (hasIssuing) startRefreshLoop();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          }
+        }
+      );
+    };
+
+    // ── Renew ─────────────────────────────────────────────────
+    const doRenew = (cert) => {
+      $f7.dialog.confirm(
+        `Renew certificate <strong>${cert.name}</strong>?`,
+        'Konfirmasi Renew',
+        async () => {
+          try {
+            await certificateService.renew(cert.uuid);
+            $f7.toast.show({ text: 'Renewal certificate dimulai…', closeTimeout: 3000 });
+            await loadData();
+            if (hasIssuing) startRefreshLoop();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          }
+        }
+      );
+    };
+
+    // ── Deploy ke semua node ──────────────────────────────────
+    const doDeployAll = (cert) => {
+      $f7.dialog.confirm(
+        `Deploy certificate <strong>${cert.name}</strong> ke semua node?`,
+        'Konfirmasi Deploy',
+        async () => {
+          $f7.progressbar.show('multi');
+          try {
+            await certificateService.deploy(cert.uuid, []);
+            $f7.toast.show({ text: 'Deployment dimulai ke semua node', closeTimeout: 2500 });
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal Deploy');
+          } finally {
+            $f7.progressbar.hide();
+          }
+        }
+      );
+    };
+
+    // ── Download ──────────────────────────────────────────────
+    const doDownload = (cert) => {
+      downloadCert = cert;
+      $f7.actions.open('#ssl-download-actions');
+    };
+
+    const triggerDownload = async (filename) => {
+      $f7.actions.close('#ssl-download-actions');
+      if (!downloadCert) return;
+      try {
+        const blob = await certificateService.downloadFile(downloadCert.uuid, filename);
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        // class="external" mencegah Framework7 router mengabsorp click dan memperlakukan blob: sebagai route
+        a.className = 'external';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal Download');
+      }
+    };
+
+    const copyPublicUrl = (filename) => {
+      $f7.actions.close('#ssl-download-actions');
+      if (!downloadCert) return;
+      const url = certificateService.publicFileUrl(downloadCert.uuid, filename);
+      // navigator.clipboard hanya tersedia di HTTPS; fallback dialog untuk HTTP
+      try {
+        navigator.clipboard.writeText(url)
+          .then(() => $f7.toast.show({ text: 'URL disalin ke clipboard', closeTimeout: 2500 }))
+          .catch(() => $f7.dialog.alert(url, 'URL Publik (Salin Manual)'));
+      } catch (e) {
+        $f7.dialog.alert(url, 'URL Publik (Salin Manual)');
+      }
+    };
+
+    // ── Delete ────────────────────────────────────────────────
+    const doDelete = (cert) => {
+      $f7.dialog.confirm(
+        `Hapus certificate <strong>${cert.name}</strong>? File PEM juga akan dihapus.`,
+        'Konfirmasi Hapus',
+        async () => {
+          try {
+            await certificateService.delete(cert.uuid);
+            $f7.toast.show({ text: 'Certificate dihapus', closeTimeout: 2000 });
+            await loadData();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal Hapus');
+          }
+        }
+      );
+    };
+
+    // ── Lifecycle ─────────────────────────────────────────────
+    $on('pageAfterIn',  () => {
+      loadData().then(() => { if (hasIssuing) startRefreshLoop(); });
+    });
+    $on('pageBeforeOut', () => { stopRefreshLoop(); });
+
+    return $render;
+  };
+</script>

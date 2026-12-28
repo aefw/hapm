@@ -1,0 +1,207 @@
+<template>
+  <div class="page" data-name="domains-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Domains</div>
+        <div class="right">
+          <a href="#" class="link icon-only" title="Cari" @click=${toggleSearch}>
+            <i class="material-icons">${showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          <a href="/domains/form" class="hapm-btn-primary hapm-navbar-btn">
+            <i class="material-icons">add</i>
+            <span class="hapm-nav-label">Tambah</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content infinite-scroll-content" @infinite=${onInfinite}>
+
+      ${showSearch ? $h`
+        <div class="hapm-searchbar-wrap">
+          <div class="hapm-searchbar-inner">
+            <i class="material-icons">search</i>
+            <input type="text" class="hapm-searchbar-input"
+              placeholder="Cari domain atau deskripsi…"
+              value="${q}"
+              @input=${onSearch} />
+            ${q ? $h`
+              <a href="#" class="hapm-searchbar-clear"
+                @click=${(e) => { e.preventDefault(); clearSearch(); }}>
+                <i class="material-icons">close</i>
+              </a>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${q && !loading ? $h`
+        <div class="hapm-search-info">${total} hasil untuk "${q}"</div>
+      ` : ''}
+
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : domains.length === 0 ? $h`
+        <div class="hapm-empty">
+          <i class="material-icons">language</i>
+          <div class="hapm-empty-title">${q ? 'Tidak ada hasil' : 'Belum ada domain'}</div>
+          ${!q ? $h`
+            <div class="hapm-empty-sub"><a href="/domains/form" class="link">Tambah Domain</a></div>
+          ` : ''}
+        </div>
+      ` : $h`
+        <div class="hapm-table-wrap">
+          <table class="hapm-table">
+            <thead>
+              <tr>
+                <th>Domain</th>
+                <th>Backend Pool</th>
+                <th>SSL</th>
+                <th>Redirect</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${domains.map((d) => $h`
+                <tr>
+                  <td data-label="Domain">
+                    <strong class="hapm-td-mono">${d.domain_name}</strong>
+                    <div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;">
+                      ${d.description ? $h`
+                        <div class="hapm-cell-sub" style="width:100%;">${d.description}</div>
+                      ` : ''}
+                      ${d.auth_group ? $h`
+                        <span style="display:inline-flex;align-items:center;gap:2px;padding:1px 7px 1px 4px;border-radius:10px;font-size:10px;font-weight:600;background:rgba(99,102,241,0.12);color:#6366f1;">
+                          <i class="material-icons" style="font-size:11px;">shield</i>
+                          ${d.auth_group.group_name}
+                        </span>
+                      ` : ''}
+                    </div>
+                  </td>
+                  <td data-label="Backend Pool" style="font-size:13px;">
+                    ${d.backend_pool?.name || '-'}
+                  </td>
+                  <td data-label="SSL">
+                    <span class="hapm-badge ${d.ssl_mode !== 'none' ? 'hapm-badge-success' : 'hapm-badge-unknown'}">
+                      ${d.ssl_mode}
+                    </span>
+                  </td>
+                  <td data-label="HTTP Redirect">
+                    ${d.http_redirect
+                      ? $h`<i class="material-icons hapm-icon-ok">check_circle</i>`
+                      : $h`<i class="material-icons hapm-icon-neutral">remove_circle</i>`}
+                  </td>
+                  <td data-label="Status">
+                    <span class="hapm-badge ${d.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}">
+                      ${d.enabled ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="hapm-table-actions">
+                      <a href="/domains/form?id=${d.id_domains}" class="hapm-btn-icon" title="Edit">
+                        <i class="material-icons">edit</i>
+                      </a>
+                      <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                        @click=${(e) => { e.preventDefault(); deleteDomain(d); }}>
+                        <i class="material-icons">delete</i>
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>
+        <div class="hapm-iscroll-indicator" style="${allLoaded ? 'display:none' : ''}"></div>
+      `}
+    </div>
+  </div>
+</template>
+<script>
+  import domainService from '../../services/domain.service.js';
+
+  export default (props, { $on, $f7, $update }) => {
+    let loading       = false;
+    let domains       = [];
+    let q             = '';
+    let start         = 0;
+    const limit       = 20;
+    let total         = 0;
+    let allLoaded     = false;
+    let allowInfinite = true;
+    let showSearch    = false;
+    let searchTimer   = null;
+
+    const loadData = async () => {
+      loading = true; domains = []; start = 0; allLoaded = false; allowInfinite = true;
+      $update();
+      try {
+        const res   = await domainService.getList({ q: q || undefined, start: 0, limit });
+        const items = res.data?.items ?? [];
+        total     = res.data?.total ?? 0;
+        domains   = items;
+        start     = items.length;
+        allLoaded = start >= total;
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const loadMore = async () => {
+      if (allLoaded || !allowInfinite || loading) return;
+      allowInfinite = false;
+      try {
+        const res   = await domainService.getList({ q: q || undefined, start, limit });
+        const items = res.data?.items ?? [];
+        total     = res.data?.total ?? 0;
+        domains   = [...domains, ...items];
+        start    += items.length;
+        allLoaded = start >= total;
+      } catch (_) {}
+      finally { allowInfinite = true; $update(); }
+    };
+
+    const onInfinite = () => { if (!loading && !allLoaded && allowInfinite) loadMore(); };
+
+    const onSearch = (e) => {
+      q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadData(), 400);
+    };
+
+    const clearSearch = () => { q = ''; loadData(); };
+
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      showSearch = !showSearch;
+      if (!showSearch && q) { q = ''; loadData(); }
+      else $update();
+    };
+
+    const deleteDomain = (d) => {
+      $f7.dialog.confirm(`Hapus domain <strong>${d.domain_name}</strong>?`, 'Konfirmasi Hapus', async () => {
+        try {
+          await domainService.delete(d.id_domains);
+          $f7.toast.show({ text: 'Domain dihapus', closeTimeout: 2000 });
+          await loadData();
+        } catch (err) {
+          $f7.dialog.alert(err.message, 'Gagal');
+        }
+      });
+    };
+
+    $on('pageAfterIn', () => { loadData(); });
+
+    return $render;
+  };
+</script>

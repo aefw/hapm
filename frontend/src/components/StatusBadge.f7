@@ -1,0 +1,15 @@
+<template>
+  <span class="hapm-badge hapm-badge-${status}">
+    <span class="hapm-badge-dot"></span>
+    ${label || status}
+  </span>
+</template>
+<script>
+  import { statusLabel } from '../utils/format.js';
+
+  export default (props) => {
+    const status = props.status || 'unknown';
+    const label  = props.label  || statusLabel(status);
+    return $render;
+  };
+</script>

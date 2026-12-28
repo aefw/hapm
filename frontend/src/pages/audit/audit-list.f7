@@ -1,0 +1,166 @@
+<template>
+  <div class="page" data-name="audit-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Audit Logs</div>
+        <div class="right">
+          <a href="#" class="link icon-only" title="Cari" @click=${toggleSearch}>
+            <i class="material-icons">${showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          <a href="#" class="link icon-only hapm-navbar-btn" @click=${(e) => { e.preventDefault(); loadData(); }}>
+            <i class="material-icons">refresh</i>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content infinite-scroll-content" @infinite=${onInfinite}>
+
+      ${showSearch ? $h`
+        <div class="hapm-searchbar-wrap">
+          <div class="hapm-searchbar-inner">
+            <i class="material-icons">search</i>
+            <input type="text" class="hapm-searchbar-input" placeholder="Cari action, resource, detail…" value="${q}" @input=${onSearch} />
+            ${q ? $h`
+              <a href="#" class="hapm-searchbar-clear" @click=${(e) => { e.preventDefault(); clearSearch(); }}>
+                <i class="material-icons">close</i>
+              </a>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${q && !loading ? $h`
+        <div class="hapm-search-info">${total} hasil untuk "${q}"</div>
+      ` : ''}
+
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : logs.length === 0 ? $h`
+        <div class="hapm-empty">
+          <i class="material-icons">assignment</i>
+          <div class="hapm-empty-title">${q ? 'Tidak ada hasil' : 'Belum ada audit log'}</div>
+        </div>
+      ` : $h`
+        ${!q ? $h`
+          <div class="hapm-td-sm hapm-td-muted" style="padding:12px 16px 4px;">
+            Total ${total} entri
+          </div>
+        ` : ''}
+        <div class="hapm-table-wrap">
+          <table class="hapm-table">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>User</th>
+                <th>Action</th>
+                <th>Resource</th>
+                <th>Detail</th>
+                <th>IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${logs.map((log) => $h`
+                <tr>
+                  <td data-label="Waktu" class="hapm-td-mono hapm-td-sm" style="white-space:nowrap;">${formatDate(log.created)}</td>
+                  <td data-label="User">${log.username || 'system'}</td>
+                  <td data-label="Action"><code class="hapm-code">${log.action}</code></td>
+                  <td data-label="Resource">
+                    ${log.resource_type ? $h`
+                      <span class="hapm-td-sm hapm-td-muted">${log.resource_type}${log.resource_id ? $h` #${log.resource_id}` : ''}</span>
+                    ` : $h`-`}
+                  </td>
+                  <td data-label="Detail" class="hapm-td-sm" style="max-width:240px;">${log.detail || '-'}</td>
+                  <td data-label="IP" class="hapm-td-mono hapm-td-sm">${log.ip_address || '-'}</td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>
+        <div class="hapm-iscroll-indicator" style="${allLoaded ? 'display:none' : ''}"></div>
+      `}
+    </div>
+  </div>
+</template>
+<script>
+  import auditService   from '../../services/audit.service.js';
+  import { formatDate } from '../../utils/format.js';
+
+  export default (props, { $on, $f7, $update }) => {
+    let loading       = false;
+    let logs          = [];
+    let q             = '';
+    let start         = 0;
+    const limit       = 50;
+    let total         = 0;
+    let allLoaded     = false;
+    let allowInfinite = true;
+    let showSearch    = false;
+    let searchTimer   = null;
+
+    const loadData = async () => {
+      loading = true; logs = []; start = 0; allLoaded = false; allowInfinite = true;
+      $update();
+      try {
+        const res   = await auditService.getList({ q: q || undefined, start: 0, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        logs     = items;
+        start    = items.length;
+        allLoaded = start >= total;
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const loadMore = async () => {
+      if (allLoaded || !allowInfinite || loading) return;
+      allowInfinite = false;
+      try {
+        const res   = await auditService.getList({ q: q || undefined, start, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        logs     = [...logs, ...items];
+        start   += items.length;
+        allLoaded = start >= total;
+      } catch (_) {}
+      finally {
+        allowInfinite = true;
+        $update();
+      }
+    };
+
+    const onInfinite = () => {
+      if (loading || allLoaded || !allowInfinite) return;
+      loadMore();
+    };
+
+    const onSearch = (e) => {
+      q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadData(), 400);
+    };
+
+    const clearSearch = () => { q = ''; loadData(); };
+
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      showSearch = !showSearch;
+      if (!showSearch && q) { q = ''; loadData(); }
+      else $update();
+    };
+
+    $on('pageAfterIn', () => { loadData(); });
+
+    return $render;
+  };
+</script>

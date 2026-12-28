@@ -1,0 +1,360 @@
+<template>
+  <div class="page" data-name="error-pages">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Custom Error Pages</div>
+        <div class="right">
+          ${loading ? $h`
+            <span style="padding-right:16px; color:#94a3b8; font-size:13px;">Memuat…</span>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      <!-- Info banner: status fitur -->
+      ${!featureEnabled ? $h`
+        <div style="margin:12px 16px 0; padding:14px 16px; background:rgba(245,158,11,.08); border:1px solid rgba(245,158,11,.25); border-radius:10px; display:flex; align-items:center; gap:12px;">
+          <i class="material-icons" style="color:#f59e0b; font-size:20px; flex-shrink:0;">lock</i>
+          <div style="flex:1; min-width:0;">
+            <div style="font-size:13px; font-weight:600; color:#fbbf24;">Kustomisasi Terkunci</div>
+            <div style="font-size:12px; color:#78716c; margin-top:2px;">Halaman error default HAPM aktif di semua node. Aktifkan fitur untuk mengedit konten.</div>
+            ${isSuperAdmin ? $h`
+              <button class="button button-small button-fill" style="background:#f59e0b; color:#000; border-radius:8px; flex-shrink:0; font-size:12px; padding:0 12px; height:32px;"
+                @click=${enableFeature}>
+                Aktifkan
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- Tabel error pages -->
+      <div class="card hapm-card" style="margin:12px 16px 0;">
+        <div class="card-content" style="padding:0;">
+          <table style="width:100%; border-collapse:collapse;">
+            <thead>
+              <tr style="border-bottom:1px solid var(--hapm-border,#334155);">
+                <th style="width:70px;">Code</th>
+                <th style="">Deskripsi</th>
+                <th style="width:100px;">Mode</th>
+                <th style="width:60px;">Edit</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${pages.map(p => $h`
+                <tr style="border-bottom:1px solid var(--hapm-border,#334155);">
+                  <td style="padding:12px 16px;">
+                    <span style="">${p.error_code}</span>
+                  </td>
+                  <td style="padding:12px 16px;">
+                    <div style="font-size:13px; color:#cbd5e1;">${codeLabel(p.error_code)}</div>
+                    <div style="font-size:11px; color:#475569; margin-top:2px;">
+                      ${p.content && featureEnabled ? $h`
+                        <span style="color:#4ade80;">
+                          <i class="material-icons" style="font-size:11px; vertical-align:middle;">check_circle</i>
+                          Konten kustom tersimpan
+                        </span>
+                      ` : $h`
+                        <span>Default HAPM branding</span>
+                      `}
+                    </div>
+                  </td>
+                  <td style="padding:12px 16px; text-align:center;">
+                    ${p.content && featureEnabled ? $h`
+                      <span style="display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:600; background:rgba(34,197,94,.12); color:#4ade80; border:1px solid rgba(34,197,94,.25);">
+                        Custom
+                      </span>
+                    ` : $h`
+                      <span style="display:inline-block; padding:3px 10px; border-radius:999px; font-size:11px; font-weight:500; background:rgba(100,116,139,.15); color:#64748b; border:1px solid rgba(100,116,139,.2);">
+                        Default
+                      </span>
+                    `}
+                  </td>
+                  <td style="padding:12px 16px; text-align:right;">
+                    ${featureEnabled ? $h`
+                      <a href="#" class="link" @click=${(e) => { e.preventDefault(); openEditor(p); }}
+                        style="color:#3b82f6; display:inline-flex; align-items:center;">
+                        <i class="material-icons" style="font-size:18px;">edit</i>
+                      </a>
+                    ` : $h`
+                      <span style="color:#334155; display:inline-flex; align-items:center;" title="Aktifkan fitur untuk mengedit">
+                        <i class="material-icons" style="font-size:18px;">lock</i>
+                      </span>
+                    `}
+                  </td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="block" style="margin-top:8px;">
+        <div style="padding:10px 14px; background:rgba(59,130,246,.06); border-radius:8px; border-left:3px solid rgba(59,130,246,.4);">
+          <div style="font-size:12px; color:#64748b; line-height:1.6;">
+            <i class="material-icons" style="font-size:13px; vertical-align:middle; color:#3b82f6;">info</i>
+            Halaman default HAPM selalu di-deploy ke semua node. Konten kustom digunakan hanya jika fitur aktif dan konten telah disimpan. Perubahan berlaku setelah Deploy dijalankan.
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Editor Popup -->
+    <div class="popup hapm-error-page-popup" id="error-page-popup">
+      <div class="view">
+        <div class="page">
+          <div class="navbar hapm-navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="left">
+                <a href="#" class="link popup-close">
+                  <i class="material-icons">close</i>
+                </a>
+              </div>
+              <div class="title">
+                ${editingPage ? $h`
+                  <span style="font-family:monospace;">${editingPage.error_code}</span>
+                  <span style="color:#64748b; margin:0 6px;">—</span>
+                  ${codeLabel(editingPage ? editingPage.error_code : 0)}
+                ` : ''}
+              </div>
+              <div class="right" style="display:flex; align-items:center; gap:4px; padding-right:8px;">
+                <a href="#" class="link" @click=${previewPage} title="Preview">
+                  <i class="material-icons" style="font-size:20px;">preview</i>
+                </a>
+                <a href="#" class="link" @click=${clearEditor} title="Hapus konten">
+                  <i class="material-icons" style="font-size:20px; color:#64748b;">delete_outline</i>
+                </a>
+                <a href="#" class="link" @click=${savePage} title="Simpan">
+                  <i class="material-icons" style="font-size:20px; color:#22c55e;">save</i>
+                </a>
+              </div>
+            </div>
+          </div>
+          <div class="page-content" style="padding:var(--f7-navbar-height,56px) 0 0; overflow:hidden;">
+            <div style="display:flex; align-items:center; gap:8px; padding:6px 12px; background:#111827; border-bottom:1px solid #1e293b;">
+              <span style="font-size:11px; color:#475569; font-family:monospace;">HTML Editor</span>
+              <span style="flex:1;"></span>
+              <span style="font-size:11px; color:#334155;">Hapus konten → kembali ke default HAPM</span>
+            </div>
+            <div id="hapm-cm-container" style="height:calc(100vh - var(--f7-navbar-height,56px) - 36px); overflow:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script>
+  import { getErrorPages, updateErrorPage, getFeatureFlag, setFeatureFlag } from '../../services/error-page.service.js';
+  import { snActivate } from '../../services/sn.service.js';
+  import { EditorView, basicSetup } from 'codemirror';
+  import { html as htmlLang } from '@codemirror/lang-html';
+  import { oneDark } from '@codemirror/theme-one-dark';
+
+  export default (props, { $f7, $on, $onMounted, $onBeforeUnmount, $update, $store }) => {
+
+    let loading      = true;
+    let featureEnabled = false;
+    let pages        = [];
+    let editingPage  = null;
+    let cmView       = null;
+    let saving       = false;
+
+    const currentUser = $store ? $store.getters.currentUser.value : null;
+    const isSuperAdmin = currentUser && currentUser.role === 'superadmin';
+
+    const codeLabels = {
+      400: 'Bad Request',
+      401: 'Unauthorized',
+      403: 'Forbidden',
+      404: 'Not Found',
+      408: 'Request Timeout',
+      429: 'Too Many Requests',
+      500: 'Internal Server Error',
+      502: 'Bad Gateway',
+      503: 'Service Unavailable',
+      504: 'Gateway Timeout',
+    };
+    const codeLabel = (code) => codeLabels[code] || `HTTP ${code}`;
+
+    async function loadPages() {
+      loading = true;
+      $update();
+      try {
+        const res = await getErrorPages();
+        featureEnabled = res.data.feature_enabled;
+        pages = res.data.pages || [];
+      } catch (e) {
+        $f7.toast.show({ text: 'Gagal memuat error pages', closeTimeout: 2500 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    }
+
+    function enableFeature() {
+      $f7.dialog.prompt(
+        'Masukkan kode aktivasi lisensi HAPM yang diperoleh dari indonetsoft.',
+        'Aktivasi Lisensi',
+        async (code) => {
+          if (!code || !code.trim()) return;
+          $f7.dialog.preloader('Memverifikasi lisensi…');
+          try {
+            const res = await snActivate(code.trim());
+            $f7.dialog.close();
+            const d = res.data || {};
+            if (d.premium_enabled) {
+              featureEnabled = true;
+              $update();
+              const institute = d.info && d.info.institute ? d.info.institute : '';
+              $f7.toast.show({
+                text: institute ? `${institute} — fitur kustomisasi aktif` : 'Fitur kustomisasi Error Pages diaktifkan',
+                closeTimeout: 3000,
+              });
+            } else {
+              const msg = res.message || 'Entitlement tidak mencakup fitur ini atau sudah expired.';
+              $f7.dialog.alert(msg, 'Aktivasi Gagal');
+            }
+          } catch (e) {
+            $f7.dialog.close();
+            const msg = (e.response && e.response.data && e.response.data.message)
+              || e.message
+              || 'Gagal memverifikasi lisensi';
+            $f7.dialog.alert(msg, 'Aktivasi Gagal');
+          }
+        }
+      );
+    }
+
+    async function disableFeature() {
+      $f7.dialog.confirm(
+        'Nonaktifkan kustomisasi? Halaman error default HAPM akan digunakan saat Deploy berikutnya.',
+        'Nonaktifkan Fitur',
+        async () => {
+          try {
+            await setFeatureFlag(false);
+            featureEnabled = false;
+            $update();
+            $f7.toast.show({ text: 'Fitur kustomisasi dinonaktifkan', closeTimeout: 2500 });
+          } catch (e) {
+            $f7.toast.show({ text: 'Gagal menonaktifkan fitur', closeTimeout: 2500 });
+          }
+        }
+      );
+    }
+
+    function openEditor(page) {
+      if (!featureEnabled) return;
+      editingPage = { ...page };
+      $update();
+
+      $f7.popup.open('#error-page-popup');
+
+      setTimeout(() => {
+        const container = document.getElementById('hapm-cm-container');
+        if (!container) return;
+
+        if (cmView) { cmView.destroy(); cmView = null; }
+
+        cmView = new EditorView({
+          doc: editingPage.content || '',
+          extensions: [
+            basicSetup,
+            htmlLang(),
+            oneDark,
+            EditorView.lineWrapping,
+            EditorView.theme({
+              '&': { height: 'calc(100vh - var(--f7-navbar-height,56px) - 36px)', fontSize: '13px' },
+              '.cm-scroller': { overflow: 'auto', fontFamily: "'JetBrains Mono','Fira Code',monospace" },
+            }),
+          ],
+          parent: container,
+        });
+      }, 150);
+    }
+
+    function clearEditor() {
+      if (!cmView) return;
+      $f7.dialog.confirm(
+        'Hapus konten kustom? Halaman ini akan kembali menggunakan tampilan default HAPM.',
+        'Hapus Konten',
+        () => {
+          cmView.dispatch({ changes: { from: 0, to: cmView.state.doc.length, insert: '' } });
+        }
+      );
+    }
+
+    function previewPage() {
+      if (!cmView) return;
+      const content = cmView.state.doc.toString();
+      if (!content.trim()) {
+        $f7.toast.show({ text: 'Tidak ada konten untuk di-preview', closeTimeout: 2000 });
+        return;
+      }
+      const blob = new Blob([content], { type: 'text/html; charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    }
+
+    async function savePage() {
+      if (!cmView || !editingPage || saving) return;
+
+      const content = cmView.state.doc.toString().trim();
+      if (!content) {
+        $f7.dialog.alert('Konten tidak boleh kosong. Gunakan tombol hapus jika ingin mereset ke tampilan default HAPM.', 'Konten Kosong');
+        return;
+      }
+
+      saving = true;
+      try {
+        await updateErrorPage(editingPage.error_code, { content });
+
+        const idx = pages.findIndex(p => p.error_code === editingPage.error_code);
+        if (idx >= 0) {
+          pages[idx].content = content;
+          pages[idx].enabled = true;
+        }
+        $update();
+
+        $f7.toast.show({ text: `Error page ${editingPage.error_code} tersimpan`, closeTimeout: 2500 });
+        $f7.popup.close('#error-page-popup');
+      } catch (e) {
+        const msg = (e.response && e.response.data && e.response.data.message)
+          || e.message || 'Gagal menyimpan';
+        $f7.toast.show({ text: msg, closeTimeout: 3000 });
+      } finally {
+        saving = false;
+      }
+    }
+
+    $on('pageAfterIn', () => loadPages());
+
+    $onMounted(() => {
+      const popupEl = document.getElementById('error-page-popup');
+      if (popupEl) {
+        popupEl.addEventListener('popup:closed', () => {
+          if (cmView) { cmView.destroy(); cmView = null; }
+          editingPage = null;
+          $update();
+        });
+      }
+    });
+
+    $onBeforeUnmount(() => {
+      if (cmView) { cmView.destroy(); cmView = null; }
+    });
+
+    return $render;
+  };
+</script>

@@ -1,0 +1,210 @@
+<template>
+  <div class="page" data-name="tcp-form">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a class="link back"><i class="material-icons">arrow_back</i></a>
+        </div>
+        <div class="title">${editId ? 'Edit' : 'Tambah'} TCP Service</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      <!-- Contoh use-case -->
+      ${!editId ? $h`
+        <div style="padding:12px 16px 0;">
+          <div class="uk-alert uk-border-rounded" style="background:rgba(59,130,246,0.07); border:1px solid rgba(59,130,246,0.18); margin:0;">
+            <p class="uk-margin-remove" style="font-size:12px; color:#475569; line-height:1.6;">
+              <i class="material-icons" style="font-size:14px; vertical-align:middle; color:#3b82f6;">lightbulb</i>
+              <strong>Contoh penggunaan:</strong>
+              SSH cluster (port 2222), MariaDB pool (port 3306), MQTT broker (port 1883), Redis (port 6379), HTTP internal app (port 8080).
+            </p>
+          </div>
+        </div>
+      ` : ''}
+
+      <div class="hapm-form-section" style="margin-top:12px;">
+        <div class="list no-hairlines-md">
+          <ul>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Nama Service <span style="color:red;">*</span></div>
+                <div class="item-input-wrap">
+                  <input type="text" name="name" placeholder="contoh: ssh_cluster, mariadb_read"
+                    value="${form.name}" @input=${(e) => { form.name = e.target.value; }} />
+                  <span class="input-clear-button"></span>
+                </div>
+                <div class="item-footer">Hanya huruf, angka, underscore, dan hyphen</div>
+              </div>
+            </li>
+
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Tipe Service <span style="color:red;">*</span></div>
+                <div class="item-input-wrap">
+                  <select name="service_type" @change=${(e) => { form.service_type = e.target.value; }}>
+                    <option value="TCP">TCP — Port-based (database, SSH, MQTT, Redis)</option>
+                    <option value="HTTP">HTTP — Internal app tanpa SSL</option>
+                    <option value="HTTPS">HTTPS — Internal app dengan SSL passthrough</option>
+                  </select>
+                </div>
+              </div>
+            </li>
+
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Listen Port <span style="color:red;">*</span></div>
+                <div class="item-input-wrap">
+                  <input type="number" name="listen_port" placeholder="1–65535"
+                    value="${form.listen_port || ''}"
+                    min="1" max="65535"
+                    @input=${(e) => { form.listen_port = parseInt(e.target.value) || null; }} />
+                </div>
+                <div class="item-footer">Port yang akan di-bind oleh HAProxy. Harus unik dan tidak konflik antar service.</div>
+              </div>
+            </li>
+
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Backend Pool <span style="color:red;">*</span></div>
+                <div class="item-input-wrap">
+                  <select name="id_backend_pools"
+                    @change=${(e) => { form.id_backend_pools = parseInt(e.target.value) || null; }}>
+                    <option value="">-- Pilih Backend Pool --</option>
+                    ${pools.map((p) => $h`
+                      <option value="${p.id_backend_pools}">${p.name}</option>
+                    `)}
+                  </select>
+                </div>
+              </div>
+            </li>
+
+            <li>
+              <div class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Aktif</div>
+                  <div class="item-after">
+                    <label class="toggle toggle-init">
+                      <input type="checkbox" name="enabled" ${form.enabled ? 'checked' : ''}
+                        @change=${(e) => { form.enabled = e.target.checked; }} />
+                      <span class="toggle-icon"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </li>
+
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Deskripsi</div>
+                <div class="item-input-wrap">
+                  <textarea rows="2" placeholder="Keterangan opsional..."
+                    @input=${(e) => { form.description = e.target.value; }}>${form.description}</textarea>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Preview HAProxy config -->
+      ${form.name && form.listen_port && form.service_type ? $h`
+        <div style="padding:0 16px;">
+          <div style="font-size:12px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:6px;">
+            Preview Config HAProxy
+          </div>
+          <div class="hapm-config-preview">
+            <pre>listen ${form.name}
+    bind *:${form.listen_port}
+    mode ${form.service_type === 'TCP' ? 'tcp' : 'http'}
+    ${form.service_type === 'TCP' ? 'option tcplog' : 'option httplog'}
+    balance roundrobin
+    # server dari Backend Pool yang dipilih</pre>
+          </div>
+        </div>
+      ` : ''}
+
+      <div style="padding:16px;">
+        <button class="button button-fill hapm-btn-primary" style="width:100%; height:44px; border-radius:8px;"
+          @click=${doSave} ${loading ? 'disabled' : ''}>
+          ${loading
+            ? $h`<span class="preloader preloader-white" style="width:18px; height:18px;"></span>`
+            : $h`<i class="material-icons" style="font-size:18px;">save</i> Simpan Service`
+          }
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+  import tcpService     from '../../services/tcp.service.js';
+  import backendService from '../../services/backend.service.js';
+
+  export default (props, { $on, $f7, $f7router, $f7route, $update }) => {
+    const editId = props.id || $f7route?.query?.id || null;
+    let loading  = false;
+    let pools    = [];
+    let form = {
+      name            : '',
+      service_type    : 'TCP',
+      listen_port     : null,
+      id_backend_pools: null,
+      enabled         : false,
+      description     : '',
+    };
+
+    const syncSelects = () => {
+      const page = document.querySelector('.page-current[data-name="tcp-form"]');
+      if (!page) return;
+      const typeSel = page.querySelector('select[name="service_type"]');
+      if (typeSel) typeSel.value = form.service_type;
+      const poolSel = page.querySelector('select[name="id_backend_pools"]');
+      if (poolSel) poolSel.value = form.id_backend_pools ?? '';
+      const enabledChk = page.querySelector('input[name="enabled"]');
+      if (enabledChk) enabledChk.checked = !!form.enabled;
+    };
+
+    const doSave = async () => {
+      if (!form.name || !form.listen_port || !form.id_backend_pools) {
+        $f7.toast.show({ text: 'Nama, port, dan backend pool wajib diisi', closeTimeout: 3000 });
+        return;
+      }
+      loading = true;
+      $update();
+      try {
+        if (editId) {
+          await tcpService.update(editId, form);
+        } else {
+          await tcpService.create(form);
+        }
+        $f7.toast.show({ text: 'TCP Service tersimpan', closeTimeout: 2000 });
+        $f7router.back();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    $on('pageAfterIn', async () => {
+      try {
+        const [bRes, sRes] = await Promise.all([
+          backendService.getList({ limit: 500 }),
+          editId ? tcpService.getOne(editId) : Promise.resolve(null),
+        ]);
+        pools = bRes.data?.items ?? [];
+        if (editId && sRes) Object.assign(form, sRes.data || sRes);
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Error');
+      } finally {
+        $update();
+        requestAnimationFrame(syncSelects);
+      }
+    });
+
+    return $render;
+  };
+</script>

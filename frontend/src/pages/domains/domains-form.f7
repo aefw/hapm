@@ -1,0 +1,323 @@
+<template>
+  <div class="page" data-name="domains-form">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a class="link back"><i class="material-icons">arrow_back</i></a>
+        </div>
+        <div class="title">${editId ? 'Edit' : 'Tambah'} Domain</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      ${pageLoading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : $h`
+
+        <div class="hapm-form-section">
+          <div class="list no-hairlines-md">
+            <ul>
+
+              <!-- Domain Name -->
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Domain Name <span style="color:#ef4444;">*</span></div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="contoh: example.com" value="${form.domain_name}"
+                      @input=${(e) => { form.domain_name = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+
+              <!-- Backend Pool -->
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Backend Pool <span style="color:#ef4444;">*</span></div>
+                  <div class="item-input-wrap">
+                    <select name="id_backend_pools"
+                      @change=${(e) => { form.id_backend_pools = parseInt(e.target.value) || null; }}>
+                      <option value="">-- Pilih Backend Pool --</option>
+                      ${backends.map((b) => $h`
+                        <option value="${b.id_backend_pools}">${b.name}</option>
+                      `)}
+                    </select>
+                  </div>
+                </div>
+              </li>
+
+              <!-- SSL Mode -->
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">SSL Mode</div>
+                  <div class="item-input-wrap">
+                    <select name="ssl_mode"
+                      @change=${(e) => {
+                        form.ssl_mode = e.target.value;
+                        $update();
+                        requestAnimationFrame(syncSelects);
+                      }}>
+                      <option value="none">None — HTTP only</option>
+                      <option value="terminate">Terminate — SSL Offload (HTTPS)</option>
+                      <option value="passthrough">Passthrough — forward SSL ke backend</option>
+                    </select>
+                  </div>
+                </div>
+              </li>
+
+              <!-- SSL Certificate — hanya muncul jika ssl_mode = terminate -->
+              ${form.ssl_mode === 'terminate' ? $h`
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">SSL Certificate</div>
+                    <div class="item-input-wrap">
+                      <select name="cert_uuid"
+                        @change=${(e) => { form.cert_uuid = e.target.value || null; }}>
+                        <option value="">-- Pilih Sertifikat --</option>
+                        ${sslCerts.map((c) => $h`
+                          <option value="${c.uuid}">${c.name} (${c.primary_domain || c.uuid})</option>
+                        `)}
+                      </select>
+                    </div>
+                  </div>
+                </li>
+              ` : ''}
+
+              <!-- Auth Group (HTTP Basic Auth protection) -->
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">
+                    Auth Group
+                    <span style="font-size:10px;font-weight:400;color:#94a3b8;display:block;margin-top:2px;">
+                      HTTP Basic Auth via HAProxy userlist
+                    </span>
+                  </div>
+                  <div class="item-input-wrap">
+                    <select name="id_auth_groups"
+                      @change=${(e) => {
+                        form.id_auth_groups = parseInt(e.target.value) || null;
+                        $update();
+                        requestAnimationFrame(syncSelects);
+                      }}>
+                      <option value="">-- Tanpa proteksi --</option>
+                      ${authGroups.map((g) => $h`
+                        <option value="${g.id_auth_groups}">
+                          ${g.group_name}${!g.enabled ? ' (nonaktif)' : ''}${Array.isArray(g.members) && g.members.length === 0 ? ' ⚠ tanpa member' : ''}
+                        </option>
+                      `)}
+                    </select>
+                  </div>
+                </div>
+              </li>
+
+              <!-- Auth Exclude Paths — hanya muncul jika Auth Group dipilih -->
+              ${form.id_auth_groups ? $h`
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">
+                      Kecualikan Path dari Auth
+                      <span style="font-size:10px;font-weight:400;color:#94a3b8;display:block;margin-top:2px;">
+                        Satu path prefix per baris, contoh: /api/webhook — request yang diawali path ini tidak diminta Basic Auth
+                      </span>
+                    </div>
+                    <div class="item-input-wrap">
+                      <textarea rows="4" placeholder="/api/webhook&#10;/health"
+                        @input=${(e) => { form.auth_exclude_paths = e.target.value; }}>${form.auth_exclude_paths}</textarea>
+                    </div>
+                  </div>
+                </li>
+              ` : ''}
+
+              <!-- HTTP Redirect -->
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">HTTP → HTTPS Redirect</div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="http_redirect"
+                          ${form.http_redirect ? 'checked' : ''}
+                          @change=${(e) => { form.http_redirect = e.target.checked; }} />
+                        <span class="toggle-icon"></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+
+              <!-- Aktif -->
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">Aktif</div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="enabled"
+                          ${form.enabled ? 'checked' : ''}
+                          @change=${(e) => { form.enabled = e.target.checked; }} />
+                        <span class="toggle-icon"></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+
+              <!-- Deskripsi -->
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Deskripsi</div>
+                  <div class="item-input-wrap">
+                    <textarea rows="2"
+                      @input=${(e) => { form.description = e.target.value; }}>${form.description}</textarea>
+                  </div>
+                </div>
+              </li>
+
+            </ul>
+          </div>
+        </div>
+
+        <!-- Warning: auth group tanpa member -->
+        ${showNoMemberWarning() ? $h`
+          <div style="margin:0 16px 8px;padding:10px 12px;border-radius:8px;background:rgba(245,158,11,0.1);border:1px solid rgba(245,158,11,0.3);display:flex;align-items:flex-start;gap:8px;">
+            <i class="material-icons" style="font-size:18px;color:#d97706;flex-shrink:0;margin-top:1px;">warning</i>
+            <div style="font-size:12px;color:#92400e;line-height:1.5;">
+              <strong>Group ini belum memiliki member.</strong>
+              Domain tidak akan terlindungi — HAProxy tidak akan generate userlist block.
+              Tambahkan member terlebih dahulu di halaman <a href="/userlist" style="color:#3b82f6;">Domain Auth</a>.
+            </div>
+          </div>
+        ` : ''}
+
+        <div style="padding:8px 16px 24px;">
+          <button class="button button-fill hapm-btn-primary"
+            style="width:100%;height:44px;border-radius:8px;"
+            @click=${doSave}
+            ${saving ? 'disabled' : ''}>
+            ${saving ? $h`<span class="preloader preloader-white" style="width:18px;height:18px;"></span>` : $h`
+              <i class="material-icons" style="font-size:18px;">save</i> Simpan Domain
+            `}
+          </button>
+        </div>
+      `}
+
+    </div>
+  </div>
+</template>
+<script>
+  import domainService        from '../../services/domain.service.js';
+  import backendService       from '../../services/backend.service.js';
+  import certificateService   from '../../services/certificate.service.js';
+  import authGroupService     from '../../services/auth-group.service.js';
+
+  export default (props, { $on, $f7, $f7router, $f7route, $update }) => {
+    const editId = props.id || $f7route?.query?.id || null;
+
+    let pageLoading = true;
+    let saving      = false;
+    let backends    = [];
+    let sslCerts    = [];
+    let authGroups  = [];
+
+    let form = {
+      domain_name     : '',
+      id_backend_pools: null,
+      ssl_mode        : 'none',
+      cert_uuid       : null,
+      id_auth_groups  : null,
+      auth_exclude_paths: '',
+      http_redirect   : false,
+      enabled         : true,
+      description     : '',
+    };
+
+    const syncSelects = () => {
+      const page = document.querySelector('.page-current[data-name="domains-form"]');
+      if (!page) return;
+
+      const poolSel = page.querySelector('select[name="id_backend_pools"]');
+      if (poolSel) poolSel.value = form.id_backend_pools ?? '';
+
+      const sslModeSel = page.querySelector('select[name="ssl_mode"]');
+      if (sslModeSel) sslModeSel.value = form.ssl_mode;
+
+      const certSel = page.querySelector('select[name="cert_uuid"]');
+      if (certSel) certSel.value = form.cert_uuid ?? '';
+
+      const agSel = page.querySelector('select[name="id_auth_groups"]');
+      if (agSel) agSel.value = form.id_auth_groups ?? '';
+
+      const httpChk = page.querySelector('input[name="http_redirect"]');
+      if (httpChk) httpChk.checked = !!form.http_redirect;
+
+      const enabledChk = page.querySelector('input[name="enabled"]');
+      if (enabledChk) enabledChk.checked = !!form.enabled;
+    };
+
+    const showNoMemberWarning = () => {
+      if (!form.id_auth_groups) return false;
+      const g = authGroups.find(x => Number(x.id_auth_groups) === Number(form.id_auth_groups));
+      return Array.isArray(g?.members) && g.members.length === 0;
+    };
+
+    const doSave = async () => {
+      if (!form.domain_name)      { $f7.toast.show({ text: 'Domain name wajib diisi', closeTimeout: 2500 }); return; }
+      if (!form.id_backend_pools) { $f7.toast.show({ text: 'Backend Pool wajib dipilih', closeTimeout: 2500 }); return; }
+      saving = true;
+      $update();
+      try {
+        const payload = { ...form };
+        if (payload.ssl_mode !== 'terminate') payload.cert_uuid = null;
+        if (editId) await domainService.update(editId, payload);
+        else         await domainService.create(payload);
+        $f7.toast.show({ text: editId ? 'Domain diupdate' : 'Domain dibuat', closeTimeout: 2000 });
+        $f7router.back();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        saving = false;
+        $update();
+      }
+    };
+
+    $on('pageAfterIn', async () => {
+      pageLoading = true;
+      $update();
+      try {
+        const [bRes, certRes, agRes, dRes] = await Promise.all([
+          backendService.getList({ limit: 500 }),
+          certificateService.getList({ limit: 500 }),
+          authGroupService.getList({ limit: 500 }),
+          editId ? domainService.getOne(editId) : Promise.resolve(null),
+        ]);
+
+        backends   = bRes.data?.items    ?? [];
+        // Hanya tampilkan cert yang sudah active
+        sslCerts   = (certRes.data?.items ?? []).filter(c => c.status === 'active');
+        authGroups = agRes.data?.items   ?? [];
+
+        if (editId && dRes) {
+          const d = dRes.data || dRes;
+          form.domain_name      = d.domain_name      ?? '';
+          form.id_backend_pools = d.id_backend_pools ?? null;
+          form.ssl_mode         = d.ssl_mode         ?? 'none';
+          form.cert_uuid        = d.cert_uuid        ?? null;
+          form.id_auth_groups   = d.id_auth_groups   ?? null;
+          form.auth_exclude_paths = d.auth_exclude_paths ?? '';
+          form.http_redirect    = !!d.http_redirect;
+          form.enabled          = !!d.enabled;
+          form.description      = d.description      ?? '';
+        }
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Error');
+      } finally {
+        pageLoading = false;
+        $update();
+        requestAnimationFrame(syncSelects);
+      }
+    });
+
+    return $render;
+  };
+</script>

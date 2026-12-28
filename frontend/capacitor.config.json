@@ -1,0 +1,18 @@
+{
+  "appId": "com.indonetsoft.clients.hapm",
+  "appName": "HAProxy Manager",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 2000,
+      "backgroundColor": "#1a1f2e"
+    },
+    "StatusBar": {
+      "style": "dark",
+      "backgroundColor": "#1a1f2e"
+    }
+  }
+}

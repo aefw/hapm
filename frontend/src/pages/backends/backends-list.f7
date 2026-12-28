@@ -1,0 +1,236 @@
+<template>
+  <div class="page" data-name="backends-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Backend Pools</div>
+        <div class="right">
+          <a href="#" class="link icon-only" title="Cari" @click=${toggleSearch}>
+            <i class="material-icons">${showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          <a href="/backends/form" class="hapm-btn-primary hapm-navbar-btn">
+            <i class="material-icons">add</i>
+            <span class="hapm-nav-label">Tambah</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content infinite-scroll-content" @infinite=${onInfinite}>
+
+      ${showSearch ? $h`
+        <div class="hapm-searchbar-wrap">
+          <div class="hapm-searchbar-inner">
+            <i class="material-icons">search</i>
+            <input type="text" class="hapm-searchbar-input" placeholder="Cari nama atau deskripsi…" value="${q}" @input=${onSearch} />
+            ${q ? $h`
+              <a href="#" class="hapm-searchbar-clear" @click=${(e) => { e.preventDefault(); clearSearch(); }}>
+                <i class="material-icons">close</i>
+              </a>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${q && !loading ? $h`
+        <div class="hapm-search-info">${total} hasil untuk "${q}"</div>
+      ` : ''}
+
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : backends.length === 0 ? $h`
+        <div class="hapm-empty">
+          <i class="material-icons">device_hub</i>
+          <div class="hapm-empty-title">${q ? 'Tidak ada hasil' : 'Belum ada backend pool'}</div>
+          ${!q ? $h`<div class="hapm-empty-sub"><a href="/backends/form" class="link">Tambah Backend Pool</a></div>` : ''}
+        </div>
+      ` : $h`
+        <div class="hapm-table-wrap">
+          <table class="hapm-table">
+            <thead>
+              <tr>
+                <th>Nama Pool</th>
+                <th>Protocol</th>
+                <th>SSL</th>
+                <th>Health Check</th>
+                <th>Servers</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${backends.map((b) => $h`
+                <tr>
+                  <td data-label="Nama">
+                    <div class="hapm-cell-name">${b.name}</div>
+                    <div class="hapm-cell-sub">${b.algorithm}${b.description ? ' · ' + b.description : ''}</div>
+                  </td>
+                  <td data-label="Protocol">
+                    <span class="${protoCls(b)}">${protoLabel(b)}</span>
+                  </td>
+                  <td data-label="SSL">
+                    ${b.protocol === 'https' ? $h`
+                      <span class="${sslCls(b)}">${sslLabel(b)}</span>
+                    ` : $h`<span class="hapm-cell-muted">—</span>`}
+                  </td>
+                  <td data-label="Health Check">
+                    <span class="${hcCls(b)}">${hcLabel(b)}</span>
+                  </td>
+                  <td data-label="Servers">
+                    <span class="hapm-srv-count">
+                      <i class="material-icons" style="font-size:13px; vertical-align:-2px;">dns</i>
+                      ${(b.servers || []).length}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="hapm-table-actions">
+                      <a href="#" class="hapm-btn-icon" title="Edit"
+                        @click=${(e) => { e.preventDefault(); openEdit(b); }}>
+                        <i class="material-icons">edit</i>
+                      </a>
+                      <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                        @click=${(e) => { e.preventDefault(); deleteBackend(b); }}>
+                        <i class="material-icons">delete</i>
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>
+        <div class="hapm-iscroll-indicator" style="${allLoaded ? 'display:none' : ''}"></div>
+      `}
+    </div>
+  </div>
+</template>
+<script>
+  import backendService from '../../services/backend.service.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    let loading       = false;
+    let backends      = [];
+    let q             = '';
+    let start         = 0;
+    const limit       = 20;
+    let total         = 0;
+    let allLoaded     = false;
+    let allowInfinite = true;
+    let showSearch    = false;
+    let searchTimer   = null;
+
+    // ── Protocol helpers ──────────────────────────────────────────
+    const PROTO_LABELS = { http: 'HTTP', https: 'HTTPS', tcp: 'TCP' };
+    const PROTO_CLS    = {
+      http : 'hapm-badge hapm-badge-proto-http',
+      https: 'hapm-badge hapm-badge-proto-https',
+      tcp  : 'hapm-badge hapm-badge-proto-tcp',
+    };
+    const protoLabel = (b) => PROTO_LABELS[b.protocol || 'http'] || (b.protocol || 'HTTP').toUpperCase();
+    const protoCls   = (b) => PROTO_CLS[b.protocol || 'http'] || 'hapm-badge hapm-badge-proto-http';
+
+    // ── SSL mode helpers ──────────────────────────────────────────
+    const SSL_LABELS = { none: '—', trusted: 'Trusted', self_signed: 'Self Signed' };
+    const SSL_CLS    = {
+      trusted    : 'hapm-badge hapm-badge-ssl-trusted',
+      self_signed: 'hapm-badge hapm-badge-ssl-self-signed',
+    };
+    const sslLabel = (b) => SSL_LABELS[b.ssl_mode] || b.ssl_mode || '—';
+    const sslCls   = (b) => SSL_CLS[b.ssl_mode] || 'hapm-badge hapm-badge-proto-http';
+
+    // ── Health check helpers ──────────────────────────────────────
+    const HC_LABELS = {
+      none: 'Nonaktif', TCP: 'TCP', HTTP: 'HTTP', HTTPS: 'HTTPS',
+      SSH: 'SSH', MYSQL: 'MySQL', POSTGRESQL: 'PostgreSQL', REDIS: 'Redis', CUSTOM: 'Custom',
+    };
+    const hcType  = (b) => b.health_check_config?.type || (b.health_check ? 'HTTP' : 'none');
+    const hcCls   = (b) => `hapm-badge hapm-badge-hc-${hcType(b).toLowerCase()}`;
+    const hcLabel = (b) => HC_LABELS[hcType(b)] || hcType(b);
+
+    const loadData = async () => {
+      loading = true; backends = []; start = 0; allLoaded = false; allowInfinite = true;
+      $update();
+      try {
+        const res  = await backendService.getList({ q: q || undefined, start: 0, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        backends = items;
+        start    = items.length;
+        allLoaded = start >= total;
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const loadMore = async () => {
+      if (allLoaded || !allowInfinite || loading) return;
+      allowInfinite = false;
+      try {
+        const res   = await backendService.getList({ q: q || undefined, start, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        backends = [...backends, ...items];
+        start   += items.length;
+        allLoaded = start >= total;
+      } catch (_) {}
+      finally {
+        allowInfinite = true;
+        $update();
+      }
+    };
+
+    const onInfinite = () => {
+      if (loading || allLoaded || !allowInfinite) return;
+      loadMore();
+    };
+
+    const onSearch = (e) => {
+      q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadData(), 400);
+    };
+
+    const clearSearch = () => {
+      q = '';
+      loadData();
+    };
+
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      showSearch = !showSearch;
+      if (!showSearch && q) { q = ''; loadData(); }
+      else $update();
+    };
+
+    const openEdit = (b) => {
+      $f7router.navigate(`/backends/form?id=${b.id_backend_pools}`);
+    };
+
+    const deleteBackend = (b) => {
+      $f7.dialog.confirm(
+        `Hapus backend pool <strong>${b.name}</strong>?`,
+        'Konfirmasi Hapus',
+        async () => {
+          try {
+            await backendService.delete(b.id_backend_pools);
+            $f7.toast.show({ text: 'Backend pool dihapus', closeTimeout: 2000 });
+            await loadData();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          }
+        }
+      );
+    };
+
+    $on('pageAfterIn', () => { loadData(); });
+
+    return $render;
+  };
+</script>

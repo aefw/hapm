@@ -1,0 +1,20 @@
+<template>
+  <div class="hapm-node-indicator" style="display:flex; align-items:center; gap:8px;">
+    <span class="hapm-badge hapm-badge-${node.status}">
+      <span class="hapm-badge-dot"></span>
+      ${node.status}
+    </span>
+    <span style="font-size:12px; color:#64748b;">${node.name}</span>
+    ${node.haproxy_version ? $h`
+      <span style="font-size:11px; background:#f1f5f9; padding:1px 6px; border-radius:4px; font-family:monospace;">
+        ${node.haproxy_version}
+      </span>
+    ` : ''}
+  </div>
+</template>
+<script>
+  export default (props) => {
+    const node = props.node || { name: '-', status: 'unknown' };
+    return $render;
+  };
+</script>

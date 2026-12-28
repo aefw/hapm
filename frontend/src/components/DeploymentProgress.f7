@@ -1,0 +1,55 @@
+<template>
+  <div class="hapm-deploy-steps">
+    ${steps.map((step) => $h`
+      <div class="hapm-deploy-step ${stepClass(step)}">
+        <div class="hapm-deploy-step-icon">
+          <i class="material-icons">${stepIcon(step)}</i>
+        </div>
+        <div class="hapm-deploy-step-label">${step.label}</div>
+        ${step.active ? $h`
+          <span class="preloader" style="width:16px; height:16px;"></span>
+        ` : ''}
+      </div>
+    `)}
+  </div>
+</template>
+<script>
+  export default (props) => {
+    const currentStage  = props.stage  || '';
+    const currentStatus = props.status || 'pending';
+
+    const STAGES = [
+      { key: 'generate',  label: 'Generate Config' },
+      { key: 'validate',  label: 'Validate Config' },
+      { key: 'backup',    label: 'Backup Existing' },
+      { key: 'upload',    label: 'Upload to Node'  },
+      { key: 'reload',    label: 'Reload HAProxy'  },
+      { key: 'verify',    label: 'Verify Service'  },
+    ];
+
+    const stageIdx = STAGES.findIndex(s => s.key === currentStage);
+
+    const steps = STAGES.map((s, idx) => ({
+      ...s,
+      done  : idx < stageIdx || (idx === stageIdx && currentStatus === 'success'),
+      active: idx === stageIdx && currentStatus === 'running',
+      failed: idx === stageIdx && currentStatus === 'failed',
+    }));
+
+    const stepClass = (step) => {
+      if (step.failed) return 'failed';
+      if (step.done)   return 'done';
+      if (step.active) return 'active';
+      return 'idle';
+    };
+
+    const stepIcon = (step) => {
+      if (step.failed) return 'error';
+      if (step.done)   return 'check_circle';
+      if (step.active) return 'pending';
+      return 'radio_button_unchecked';
+    };
+
+    return $render;
+  };
+</script>

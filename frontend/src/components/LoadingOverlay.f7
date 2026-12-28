@@ -1,0 +1,17 @@
+<template>
+  ${show ? $h`
+    <div class="hapm-overlay" style="position:fixed; inset:0; background:rgba(255,255,255,0.7); z-index:9999; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12px;">
+      <span class="preloader" style="width:32px; height:32px;"></span>
+      ${message ? $h`
+        <div style="font-size:14px; color:#64748b;">${message}</div>
+      ` : ''}
+    </div>
+  ` : ''}
+</template>
+<script>
+  export default (props) => {
+    const show    = props.show    || false;
+    const message = props.message || '';
+    return $render;
+  };
+</script>

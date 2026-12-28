@@ -1,0 +1,1316 @@
+<template>
+  <div class="page" data-name="waf">
+
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">WAF — Web Application Firewall</div>
+        <div class="right">
+          ${loading ? $h`
+            <span style="padding-right:16px; color:#94a3b8; font-size:13px;">Memuat…</span>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabbar bawah -->
+    <div class="toolbar tabbar toolbar-bottom">
+      <div class="toolbar-inner">
+        <div class="toolbar-pane">
+          <a href="#waf-rules" class="tab-link tab-link-active">
+            <i class="material-icons">security</i>
+            <span class="tabbar-label">Rules</span>
+          </a>
+          <a href="#waf-whitelist" class="tab-link">
+            <i class="material-icons">verified_user</i>
+            <span class="tabbar-label">Whitelist</span>
+          </a>
+          <a href="#waf-blacklist" class="tab-link">
+            <i class="material-icons">block</i>
+            <span class="tabbar-label">Blacklist</span>
+          </a>
+          <a href="#waf-ratelimit" class="tab-link">
+            <i class="material-icons">speed</i>
+            <span class="tabbar-label">Rate Limit</span>
+          </a>
+          <a href="#waf-cors" class="tab-link">
+            <i class="material-icons">public</i>
+            <span class="tabbar-label">CORS</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+
+      <!-- ══ TAB: WAF Rules ══ -->
+      <div id="waf-rules" class="page-content tab tab-active">
+
+        <!-- Banner status fitur -->
+        ${!featureEnabled ? $h`
+          <div style="margin:12px 16px 0; padding:14px 16px; background:rgba(245,158,11,.08); border:1px solid rgba(245,158,11,.25); border-radius:10px; display:flex; align-items:center; gap:12px;">
+            <i class="material-icons" style="color:#f59e0b; font-size:20px; flex-shrink:0;">lock</i>
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:13px; font-weight:600; color:#fbbf24;">WAF Terkunci</div>
+              <div style="font-size:12px; color:#78716c; margin-top:2px;">Aktifkan lisensi HAPM untuk mengelola WAF dan melindungi aplikasi dari ancaman.</div>
+              ${isSuperAdmin ? $h`
+                <button class="button button-small button-fill" style="margin-top:8px; background:#f59e0b; color:#000; border-radius:8px; font-size:12px; padding:0 12px; height:32px;"
+                  @click=${enableFeature}>
+                  Aktifkan WAF
+                </button>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+
+        ${featureEnabled && isAdmin ? $h`
+          <div style="padding:12px 16px 0;">
+            <button class="button button-fill hapm-btn-primary" style="height:38px; border-radius:8px;"
+              @click=${openCreateRuleDialog}>
+              <i class="material-icons" style="font-size:16px; margin-right:4px;">add</i>Tambah Rule
+            </button>
+          </div>
+        ` : ''}
+
+        ${rulesLoading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : rules.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">shield</i>
+            <div class="hapm-empty-title">${featureEnabled ? 'Belum ada WAF rule' : 'Aktifkan WAF untuk mengelola rules'}</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead><tr>
+                <th>Nama</th><th>Tipe</th><th>Nilai</th><th>Aksi</th><th>Domain</th><th>Status</th>
+                ${featureEnabled && isAdmin ? $h`<th></th>` : ''}
+              </tr></thead>
+              <tbody>
+                ${rules.map(rule => $h`
+                  <tr>
+                    <td data-label="Nama">${rule.name}</td>
+                    <td data-label="Tipe">
+                      <span class="hapm-badge" style="background:${ruleTypeColor(rule.rule_type).bg}; color:${ruleTypeColor(rule.rule_type).text}; border:1px solid ${ruleTypeColor(rule.rule_type).border};">
+                        ${ruleTypeLabel(rule.rule_type)}
+                      </span>
+                    </td>
+                    <td data-label="Nilai" style="font-family:monospace; font-size:12px; word-break:break-all;">${rule.value}</td>
+                    <td data-label="Aksi">
+                      <span class="hapm-badge ${rule.action === 'deny' ? 'hapm-badge-danger' : 'hapm-badge-success'}">
+                        ${rule.action === 'deny' ? 'DENY' : 'ALLOW'}
+                      </span>
+                    </td>
+                    <td data-label="Domain">${fmtDomains(rule.domain_ids) ? $h`<span style="font-size:11px;font-family:monospace;color:#93c5fd;">${fmtDomains(rule.domain_ids)}</span>` : $h`<span class="hapm-badge" style="font-size:10px;opacity:.55;">Global</span>`}</td>
+                    <td data-label="Status">
+                      <span class="hapm-badge ${rule.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}">
+                        ${rule.enabled ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </td>
+                    ${featureEnabled && isAdmin ? $h`
+                      <td>
+                        <div class="hapm-table-actions">
+                          <a href="#" class="hapm-btn-icon" @click=${(e) => { e.preventDefault(); openEditRuleDialog(rule); }}>
+                            <i class="material-icons">edit</i>
+                          </a>
+                          <a href="#" class="hapm-btn-icon danger" @click=${(e) => { e.preventDefault(); confirmDeleteRule(rule); }}>
+                            <i class="material-icons">delete</i>
+                          </a>
+                        </div>
+                      </td>
+                    ` : ''}
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+
+        <div class="block" style="margin-top:8px;">
+          <div style="padding:10px 14px; background:rgba(59,130,246,.06); border-radius:8px; border-left:3px solid rgba(59,130,246,.4);">
+            <div style="font-size:12px; color:#64748b; line-height:1.6;">
+              <i class="material-icons" style="font-size:13px; vertical-align:middle; color:#3b82f6;">info</i>
+              Urutan eksekusi: Whitelist → Blacklist → Rate Limiter → WAF Rules → CORS.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ══ TAB: Whitelist ══ -->
+      <div id="waf-whitelist" class="page-content tab">
+
+        ${featureEnabled && isSuperAdmin ? $h`
+          <div style="padding:12px 16px 0;">
+            <button class="button button-fill hapm-btn-primary" style="height:38px; border-radius:8px;"
+              @click=${openCreateWhitelistDialog}>
+              <i class="material-icons" style="font-size:16px; margin-right:4px;">add</i>Tambah IP/Subnet
+            </button>
+          </div>
+        ` : ''}
+
+        ${wlLoading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : whitelist.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">verified_user</i>
+            <div class="hapm-empty-title">${featureEnabled ? 'Belum ada entri whitelist' : 'Aktifkan WAF untuk mengelola whitelist'}</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead><tr>
+                <th>IP / Subnet</th><th>Deskripsi</th><th>Domain</th><th>Kadaluarsa</th><th>Ditambahkan</th>
+                ${isSuperAdmin ? $h`<th></th>` : ''}
+              </tr></thead>
+              <tbody>
+                ${whitelist.map(entry => $h`
+                  <tr>
+                    <td data-label="IP / Subnet" style="font-family:monospace; color:#4ade80;">${entry.ip_address}</td>
+                    <td data-label="Deskripsi" style="font-size:12px;">${entry.description || '—'}</td>
+                    <td data-label="Domain">${fmtDomains(entry.domain_ids) ? $h`<span style="font-size:11px;font-family:monospace;color:#93c5fd;">${fmtDomains(entry.domain_ids)}</span>` : $h`<span class="hapm-badge" style="font-size:10px;opacity:.55;">Global</span>`}</td>
+                    <td data-label="Kadaluarsa" style="font-size:12px;">
+                      ${entry.expires_at
+                        ? $h`${fmtDate(entry.expires_at)}`
+                        : $h`<span class="hapm-badge" style="font-size:10px;">Permanen</span>`}
+                    </td>
+                    <td data-label="Ditambahkan" style="font-size:12px;">${fmtDate(entry.created)}</td>
+                    ${isSuperAdmin ? $h`
+                      <td>
+                        <div class="hapm-table-actions">
+                          <a href="#" class="hapm-btn-icon danger" @click=${(e) => { e.preventDefault(); confirmDeleteWhitelist(entry); }}>
+                            <i class="material-icons">delete</i>
+                          </a>
+                        </div>
+                      </td>
+                    ` : ''}
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+
+        <div class="block" style="margin-top:8px;">
+          <div style="padding:10px 14px; background:rgba(34,197,94,.05); border-radius:8px; border-left:3px solid rgba(34,197,94,.3);">
+            <div style="font-size:12px; color:#64748b; line-height:1.6;">
+              <i class="material-icons" style="font-size:13px; vertical-align:middle; color:#22c55e;">info</i>
+              IP/subnet dalam whitelist bypass semua pemeriksaan WAF. Hanya superadmin yang dapat menambah/menghapus entri.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ══ TAB: Blacklist ══ -->
+      <div id="waf-blacklist" class="page-content tab">
+
+        ${featureEnabled && isAdmin ? $h`
+          <div style="padding:12px 16px 0;">
+            <button class="button button-fill hapm-btn-primary" style="height:38px; border-radius:8px;"
+              @click=${openCreateBlacklistDialog}>
+              <i class="material-icons" style="font-size:16px; margin-right:4px;">add</i>Tambah IP/Subnet
+            </button>
+          </div>
+        ` : ''}
+
+        ${blLoading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : blacklist.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">block</i>
+            <div class="hapm-empty-title">${featureEnabled ? 'Belum ada entri blacklist' : 'Aktifkan WAF untuk mengelola blacklist'}</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead><tr>
+                <th>IP / Subnet</th><th>Alasan</th><th>Domain</th><th>Kadaluarsa</th>
+                ${isAdmin ? $h`<th></th>` : ''}
+              </tr></thead>
+              <tbody>
+                ${blacklist.map(entry => $h`
+                  <tr>
+                    <td data-label="IP / Subnet" style="font-family:monospace; color:#f87171;">${entry.ip_address}</td>
+                    <td data-label="Alasan" style="font-size:12px;">${entry.reason || '—'}</td>
+                    <td data-label="Domain">${fmtDomains(entry.domain_ids) ? $h`<span style="font-size:11px;font-family:monospace;color:#93c5fd;">${fmtDomains(entry.domain_ids)}</span>` : $h`<span class="hapm-badge" style="font-size:10px;opacity:.55;">Global</span>`}</td>
+                    <td data-label="Kadaluarsa" style="font-size:12px;">
+                      ${entry.expires_at
+                        ? $h`${fmtDate(entry.expires_at)}`
+                        : $h`<span class="hapm-badge hapm-badge-danger" style="font-size:10px;">Permanen</span>`}
+                    </td>
+                    ${isAdmin ? $h`
+                      <td>
+                        <div class="hapm-table-actions">
+                          <a href="#" class="hapm-btn-icon danger" @click=${(e) => { e.preventDefault(); confirmDeleteBlacklist(entry); }}>
+                            <i class="material-icons">delete</i>
+                          </a>
+                        </div>
+                      </td>
+                    ` : ''}
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+
+        <div class="block" style="margin-top:8px;">
+          <div style="padding:10px 14px; background:rgba(239,68,68,.05); border-radius:8px; border-left:3px solid rgba(239,68,68,.3);">
+            <div style="font-size:12px; color:#64748b; line-height:1.6;">
+              <i class="material-icons" style="font-size:13px; vertical-align:middle; color:#ef4444;">info</i>
+              IP diblacklist menerima 403 Forbidden. Rate limiter dapat menambahkan IP secara otomatis jika threshold terpenuhi.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ══ TAB: Rate Limiter ══ -->
+      <div id="waf-ratelimit" class="page-content tab">
+
+        ${featureEnabled && isAdmin ? $h`
+          <div style="padding:12px 16px 0;">
+            <button class="button button-fill hapm-btn-primary" style="height:38px; border-radius:8px;"
+              @click=${openCreateRLDialog}>
+              <i class="material-icons" style="font-size:16px; margin-right:4px;">add</i>Tambah Profile
+            </button>
+          </div>
+        ` : ''}
+
+        ${rlLoading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : rateLimits.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">speed</i>
+            <div class="hapm-empty-title">${featureEnabled ? 'Belum ada rate limit profile' : 'Aktifkan WAF untuk mengelola rate limiter'}</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead><tr>
+                <th>Nama</th><th>Path Pattern</th><th>Limit</th><th>Block</th><th>Domain</th><th>Status</th>
+                ${isAdmin ? $h`<th></th>` : ''}
+              </tr></thead>
+              <tbody>
+                ${rateLimits.map(rl => $h`
+                  <tr>
+                    <td data-label="Nama">${rl.name}</td>
+                    <td data-label="Path Pattern" style="font-family:monospace; font-size:12px;">${rl.path_pattern}</td>
+                    <td data-label="Limit" style="font-size:12px; color:#fcd34d;">${rl.max_requests} req/${rl.window_seconds}s</td>
+                    <td data-label="Block" style="font-size:12px; color:#f87171;">${rl.block_duration_seconds}s</td>
+                    <td data-label="Domain">${fmtDomains(rl.domain_ids) ? $h`<span style="font-size:11px;font-family:monospace;color:#93c5fd;">${fmtDomains(rl.domain_ids)}</span>` : $h`<span class="hapm-badge" style="font-size:10px;opacity:.55;">Global</span>`}</td>
+                    <td data-label="Status">
+                      <span class="hapm-badge ${rl.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}">
+                        ${rl.enabled ? 'Aktif' : 'Off'}
+                      </span>
+                    </td>
+                    ${isAdmin ? $h`
+                      <td>
+                        <div class="hapm-table-actions">
+                          <a href="#" class="hapm-btn-icon" @click=${(e) => { e.preventDefault(); openEditRLDialog(rl); }}>
+                            <i class="material-icons">edit</i>
+                          </a>
+                          <a href="#" class="hapm-btn-icon danger" @click=${(e) => { e.preventDefault(); confirmDeleteRL(rl); }}>
+                            <i class="material-icons">delete</i>
+                          </a>
+                        </div>
+                      </td>
+                    ` : ''}
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+
+        <div class="block" style="margin-top:8px;">
+          <div style="padding:10px 14px; background:rgba(245,158,11,.05); border-radius:8px; border-left:3px solid rgba(245,158,11,.3);">
+            <div style="font-size:12px; color:#64748b; line-height:1.6;">
+              <i class="material-icons" style="font-size:13px; vertical-align:middle; color:#f59e0b;">info</i>
+              Rate limiter menggunakan sliding window per IP. Jika auto-blacklist diaktifkan, IP otomatis masuk blacklist saat melampaui threshold pelanggaran.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- ══ TAB: CORS ══ -->
+      <div id="waf-cors" class="page-content tab">
+
+        ${featureEnabled && isAdmin ? $h`
+          <div style="padding:12px 16px 0;">
+            <button class="button button-fill hapm-btn-primary" style="height:38px; border-radius:8px;"
+              @click=${openCreateCORSDialog}>
+              <i class="material-icons" style="font-size:16px; margin-right:4px;">add</i>Tambah CORS Rule
+            </button>
+          </div>
+        ` : ''}
+
+        ${corsLoading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : corsRules.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">public</i>
+            <div class="hapm-empty-title">${featureEnabled ? 'Belum ada CORS rule' : 'Aktifkan WAF untuk mengelola CORS'}</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead><tr>
+                <th>Nama</th><th>Path Pattern</th><th>Origins</th><th>Domain</th><th>Priority</th><th>Status</th>
+                ${isAdmin ? $h`<th></th>` : ''}
+              </tr></thead>
+              <tbody>
+                ${corsRules.map(r => $h`
+                  <tr>
+                    <td data-label="Nama">${r.name}</td>
+                    <td data-label="Path Pattern" style="font-family:monospace; font-size:12px;">${r.path_pattern}</td>
+                    <td data-label="Origins" style="font-size:12px; color:#93c5fd;">${fmtOrigins(r.allowed_origins)}</td>
+                    <td data-label="Domain">${fmtDomains(r.domain_ids) ? $h`<span style="font-size:11px;font-family:monospace;color:#93c5fd;">${fmtDomains(r.domain_ids)}</span>` : $h`<span class="hapm-badge" style="font-size:10px;opacity:.55;">Global</span>`}</td>
+                    <td data-label="Priority" style="font-size:12px;">${r.priority}</td>
+                    <td data-label="Status">
+                      <span class="hapm-badge ${r.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}">
+                        ${r.enabled ? 'Aktif' : 'Off'}
+                      </span>
+                    </td>
+                    ${isAdmin ? $h`
+                      <td>
+                        <div class="hapm-table-actions">
+                          <a href="#" class="hapm-btn-icon" @click=${(e) => { e.preventDefault(); openEditCORSDialog(r); }}>
+                            <i class="material-icons">edit</i>
+                          </a>
+                          <a href="#" class="hapm-btn-icon danger" @click=${(e) => { e.preventDefault(); confirmDeleteCORS(r); }}>
+                            <i class="material-icons">delete</i>
+                          </a>
+                        </div>
+                      </td>
+                    ` : ''}
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+
+        <div class="block" style="margin-top:8px;">
+          <div style="padding:10px 14px; background:rgba(59,130,246,.06); border-radius:8px; border-left:3px solid rgba(59,130,246,.4);">
+            <div style="font-size:12px; color:#64748b; line-height:1.6;">
+              <i class="material-icons" style="font-size:13px; vertical-align:middle; color:#3b82f6;">info</i>
+              CORS rules diterapkan real-time. Jika request melewati Cloudflare (CF-Ray header ada), rules ini dilewati.
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+    </div><!-- /tabs -->
+
+    <!-- ══ Popup: WAF Rule (Create / Edit) ══ -->
+    <div class="popup popup-tablet-fullscreen" id="waf-popup-rule">
+      <div class="view">
+        <div class="page">
+          <div class="navbar hapm-navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="title">${rFTitle}</div>
+            </div>
+          </div>
+          <div class="page-content">
+            <div class="list no-hairlines-md" style="margin-top:16px;">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Nama Rule</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${rF.name}" @input=${e => rF.name = e.target.value} placeholder="mis. Block Bad Bots"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Tipe</div>
+                    <div class="item-input-wrap">
+                      <select @change=${e => rF.rule_type = e.target.value}>
+                        <option value="ip_block" ${rF.rule_type === 'ip_block' ? 'selected' : ''}>IP Block</option>
+                        <option value="path_block" ${rF.rule_type === 'path_block' ? 'selected' : ''}>Path Block</option>
+                        <option value="ua_block" ${rF.rule_type === 'ua_block' ? 'selected' : ''}>User-Agent</option>
+                        <option value="header_block" ${rF.rule_type === 'header_block' ? 'selected' : ''}>Header Block</option>
+                      </select>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Nilai</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${rF.value}" @input=${e => rF.value = e.target.value} placeholder="mis. ^/wp-admin atau sqlmap" style="font-family:monospace;"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Aksi</div>
+                    <div class="item-input-wrap">
+                      <select @change=${e => rF.action = e.target.value}>
+                        <option value="deny" ${rF.action === 'deny' ? 'selected' : ''}>Deny (Block)</option>
+                        <option value="allow" ${rF.action === 'allow' ? 'selected' : ''}>Allow</option>
+                      </select>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <div class="item-content">
+                    <div class="item-inner">
+                      <div class="item-title">Rule Aktif</div>
+                      <div class="item-after">
+                        <label class="toggle">
+                          <input type="checkbox" checked=${rF.enabled} @change=${e => rF.enabled = e.target.checked}/>
+                          <span class="toggle-icon"></span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-divider"></li>
+                <li class="item-content" style="min-height:auto;">
+                  <div class="item-inner" style="flex-direction:column; align-items:flex-start; padding:6px 0 8px;">
+                    <div class="item-title">Terapkan ke Domain</div>
+                    <div style="font-size:11px; color:#64748b; margin-bottom:6px;">Biarkan kosong untuk semua domain (global)</div>
+                    ${domains.length === 0 ? $h`<span style="font-size:12px; color:#64748b;">Belum ada domain terdaftar</span>` : $h`
+                      ${domains.map(d => $h`
+                        <label style="display:flex; align-items:center; gap:8px; margin-bottom:4px; cursor:pointer;">
+                          <input type="checkbox"
+                            ${(rF.domain_ids||[]).includes(d.id_domains) ? 'checked' : ''}
+                            @change=${e => { rF.domain_ids = e.target.checked ? [...(rF.domain_ids||[]), d.id_domains] : (rF.domain_ids||[]).filter(x=>x!==d.id_domains); }}
+                          />
+                          <span style="font-size:13px;">${d.domain_name}</span>
+                        </label>
+                      `)}
+                    `}
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="hapm-sheet-actions">
+              <button class="button hapm-btn-outline popup-close">Batal</button>
+              <button class="button hapm-btn-primary" @click=${saveRule}>Simpan</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ Popup: Whitelist ══ -->
+    <div class="popup popup-tablet-fullscreen" id="waf-popup-wl">
+      <div class="view">
+        <div class="page">
+          <div class="navbar hapm-navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="title">Tambah Whitelist</div>
+            </div>
+          </div>
+          <div class="page-content">
+            <div class="list no-hairlines-md" style="margin-top:16px;">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">IP / Subnet CIDR</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${wlF.ip_address}" @input=${e => wlF.ip_address = e.target.value} placeholder="mis. 192.168.1.0/24 atau 10.0.0.1" style="font-family:monospace;"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Deskripsi <span style="color:#64748b; font-size:11px; font-weight:400;">(opsional)</span></div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${wlF.description}" @input=${e => wlF.description = e.target.value} placeholder="mis. IP kantor"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Kadaluarsa <span style="color:#64748b; font-size:11px; font-weight:400;">(opsional)</span></div>
+                    <div class="item-input-wrap">
+                      <input type="date" value="${wlF.expires_at}" @input=${e => wlF.expires_at = e.target.value}/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-divider"></li>
+                <li class="item-content" style="min-height:auto;">
+                  <div class="item-inner" style="flex-direction:column; align-items:flex-start; padding:6px 0 8px;">
+                    <div class="item-title">Terapkan ke Domain</div>
+                    <div style="font-size:11px; color:#64748b; margin-bottom:6px;">Biarkan kosong untuk semua domain (global)</div>
+                    ${domains.length === 0 ? $h`<span style="font-size:12px; color:#64748b;">Belum ada domain terdaftar</span>` : $h`
+                      ${domains.map(d => $h`
+                        <label style="display:flex; align-items:center; gap:8px; margin-bottom:4px; cursor:pointer;">
+                          <input type="checkbox"
+                            ${(wlF.domain_ids||[]).includes(d.id_domains) ? 'checked' : ''}
+                            @change=${e => { wlF.domain_ids = e.target.checked ? [...(wlF.domain_ids||[]), d.id_domains] : (wlF.domain_ids||[]).filter(x=>x!==d.id_domains); }}
+                          />
+                          <span style="font-size:13px;">${d.domain_name}</span>
+                        </label>
+                      `)}
+                    `}
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="block-footer">Kosongkan kadaluarsa untuk whitelist permanen.</div>
+            <div class="hapm-sheet-actions">
+              <button class="button hapm-btn-outline popup-close">Batal</button>
+              <button class="button hapm-btn-primary" @click=${saveWhitelist}>Simpan</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ Popup: Blacklist ══ -->
+    <div class="popup popup-tablet-fullscreen" id="waf-popup-bl">
+      <div class="view">
+        <div class="page">
+          <div class="navbar hapm-navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="title">Tambah Blacklist</div>
+            </div>
+          </div>
+          <div class="page-content">
+            <div class="list no-hairlines-md" style="margin-top:16px;">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">IP / Subnet CIDR</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${blF.ip_address}" @input=${e => blF.ip_address = e.target.value} placeholder="mis. 1.2.3.4 atau 1.2.3.0/24" style="font-family:monospace;"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Alasan <span style="color:#64748b; font-size:11px; font-weight:400;">(opsional)</span></div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${blF.reason}" @input=${e => blF.reason = e.target.value} placeholder="mis. Malicious bot"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Kadaluarsa <span style="color:#64748b; font-size:11px; font-weight:400;">(opsional)</span></div>
+                    <div class="item-input-wrap">
+                      <input type="date" value="${blF.expires_at}" @input=${e => blF.expires_at = e.target.value}/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-divider"></li>
+                <li class="item-content" style="min-height:auto;">
+                  <div class="item-inner" style="flex-direction:column; align-items:flex-start; padding:6px 0 8px;">
+                    <div class="item-title">Terapkan ke Domain</div>
+                    <div style="font-size:11px; color:#64748b; margin-bottom:6px;">Biarkan kosong untuk semua domain (global)</div>
+                    ${domains.length === 0 ? $h`<span style="font-size:12px; color:#64748b;">Belum ada domain terdaftar</span>` : $h`
+                      ${domains.map(d => $h`
+                        <label style="display:flex; align-items:center; gap:8px; margin-bottom:4px; cursor:pointer;">
+                          <input type="checkbox"
+                            ${(blF.domain_ids||[]).includes(d.id_domains) ? 'checked' : ''}
+                            @change=${e => { blF.domain_ids = e.target.checked ? [...(blF.domain_ids||[]), d.id_domains] : (blF.domain_ids||[]).filter(x=>x!==d.id_domains); }}
+                          />
+                          <span style="font-size:13px;">${d.domain_name}</span>
+                        </label>
+                      `)}
+                    `}
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="block-footer">Kosongkan kadaluarsa untuk blokir permanen.</div>
+            <div class="hapm-sheet-actions">
+              <button class="button hapm-btn-outline popup-close">Batal</button>
+              <button class="button hapm-btn-primary" @click=${saveBlacklist}>Blokir</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ Popup: Rate Limit (Create / Edit) ══ -->
+    <div class="popup popup-tablet-fullscreen" id="waf-popup-rl">
+      <div class="view">
+        <div class="page">
+          <div class="navbar hapm-navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="title">${rlFTitle}</div>
+            </div>
+          </div>
+          <div class="page-content">
+            <div class="list no-hairlines-md" style="margin-top:16px;">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Nama Profile</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${rlF.name}" @input=${e => rlF.name = e.target.value} placeholder="mis. API Rate Limit"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Path Pattern (regex)</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${rlF.path_pattern}" @input=${e => rlF.path_pattern = e.target.value} placeholder="mis. ^/api/" style="font-family:monospace;"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Max Request</div>
+                    <div class="item-input-wrap">
+                      <input type="number" value="${rlF.max_requests}" @input=${e => rlF.max_requests = parseInt(e.target.value) || 0} min="1"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Window (detik)</div>
+                    <div class="item-input-wrap">
+                      <input type="number" value="${rlF.window_seconds}" @input=${e => rlF.window_seconds = parseInt(e.target.value) || 0} min="1"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Block Durasi (detik)</div>
+                    <div class="item-input-wrap">
+                      <input type="number" value="${rlF.block_duration_seconds}" @input=${e => rlF.block_duration_seconds = parseInt(e.target.value) || 0} min="1"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Auto-blacklist setelah N pelanggaran <span style="color:#64748b; font-size:11px; font-weight:400;">(opsional)</span></div>
+                    <div class="item-input-wrap">
+                      <input type="number" value="${rlF.auto_blacklist_threshold != null ? rlF.auto_blacklist_threshold : ''}" @input=${e => rlF.auto_blacklist_threshold = e.target.value ? parseInt(e.target.value) : null} min="1" placeholder="Nonaktif"/>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <div class="item-content">
+                    <div class="item-inner">
+                      <div class="item-title">Profile Aktif</div>
+                      <div class="item-after">
+                        <label class="toggle">
+                          <input type="checkbox" checked=${rlF.enabled} @change=${e => rlF.enabled = e.target.checked}/>
+                          <span class="toggle-icon"></span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-divider"></li>
+                <li class="item-content" style="min-height:auto;">
+                  <div class="item-inner" style="flex-direction:column; align-items:flex-start; padding:6px 0 8px;">
+                    <div class="item-title">Terapkan ke Domain</div>
+                    <div style="font-size:11px; color:#64748b; margin-bottom:6px;">Biarkan kosong untuk semua domain (global)</div>
+                    ${domains.length === 0 ? $h`<span style="font-size:12px; color:#64748b;">Belum ada domain terdaftar</span>` : $h`
+                      ${domains.map(d => $h`
+                        <label style="display:flex; align-items:center; gap:8px; margin-bottom:4px; cursor:pointer;">
+                          <input type="checkbox"
+                            ${(rlF.domain_ids||[]).includes(d.id_domains) ? 'checked' : ''}
+                            @change=${e => { rlF.domain_ids = e.target.checked ? [...(rlF.domain_ids||[]), d.id_domains] : (rlF.domain_ids||[]).filter(x=>x!==d.id_domains); }}
+                          />
+                          <span style="font-size:13px;">${d.domain_name}</span>
+                        </label>
+                      `)}
+                    `}
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="hapm-sheet-actions">
+              <button class="button hapm-btn-outline popup-close">Batal</button>
+              <button class="button hapm-btn-primary" @click=${saveRL}>Simpan</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ Popup: CORS (Create / Edit) ══ -->
+    <div class="popup popup-tablet-fullscreen" id="waf-popup-cors">
+      <div class="view">
+        <div class="page">
+          <div class="navbar hapm-navbar">
+            <div class="navbar-bg"></div>
+            <div class="navbar-inner">
+              <div class="title">${cFTitle}</div>
+            </div>
+          </div>
+          <div class="page-content">
+            <div class="list no-hairlines-md" style="margin-top:16px;">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Nama Rule</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${cF.name}" @input=${e => cF.name = e.target.value} placeholder="mis. Frontend App"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Path Pattern (regex)</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${cF.path_pattern}" @input=${e => cF.path_pattern = e.target.value} placeholder="mis. ^/api/" style="font-family:monospace;"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input item-input-with-value">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Allowed Origins <span style="color:#64748b; font-size:11px; font-weight:400;">(satu per baris)</span></div>
+                    <div class="item-input-wrap">
+                      <textarea @input=${e => cF.allowed_origins_text = e.target.value} placeholder="https://app.example.com" rows="3" style="font-family:monospace; resize:vertical;">${cF.allowed_origins_text}</textarea>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Allowed Methods</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${cF.allowed_methods}" @input=${e => cF.allowed_methods = e.target.value}/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Allowed Headers</div>
+                    <div class="item-input-wrap">
+                      <input type="text" value="${cF.allowed_headers}" @input=${e => cF.allowed_headers = e.target.value}/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Priority</div>
+                    <div class="item-input-wrap">
+                      <input type="number" value="${cF.priority}" @input=${e => cF.priority = parseInt(e.target.value) || 10} min="1"/>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">Max Age (detik)</div>
+                    <div class="item-input-wrap">
+                      <input type="number" value="${cF.max_age_seconds}" @input=${e => cF.max_age_seconds = parseInt(e.target.value) || 0} min="0"/>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <div class="item-content">
+                    <div class="item-inner">
+                      <div class="item-title">Allow Credentials</div>
+                      <div class="item-after">
+                        <label class="toggle">
+                          <input type="checkbox" checked=${cF.allow_credentials} @change=${e => cF.allow_credentials = e.target.checked}/>
+                          <span class="toggle-icon"></span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li>
+                  <div class="item-content">
+                    <div class="item-inner">
+                      <div class="item-title">Rule Aktif</div>
+                      <div class="item-after">
+                        <label class="toggle">
+                          <input type="checkbox" checked=${cF.enabled} @change=${e => cF.enabled = e.target.checked}/>
+                          <span class="toggle-icon"></span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+                <li class="item-divider"></li>
+                <li class="item-content" style="min-height:auto;">
+                  <div class="item-inner" style="flex-direction:column; align-items:flex-start; padding:6px 0 8px;">
+                    <div class="item-title">Terapkan ke Domain</div>
+                    <div style="font-size:11px; color:#64748b; margin-bottom:6px;">Biarkan kosong untuk semua domain (global)</div>
+                    ${domains.length === 0 ? $h`<span style="font-size:12px; color:#64748b;">Belum ada domain terdaftar</span>` : $h`
+                      ${domains.map(d => $h`
+                        <label style="display:flex; align-items:center; gap:8px; margin-bottom:4px; cursor:pointer;">
+                          <input type="checkbox"
+                            ${(cF.domain_ids||[]).includes(d.id_domains) ? 'checked' : ''}
+                            @change=${e => { cF.domain_ids = e.target.checked ? [...(cF.domain_ids||[]), d.id_domains] : (cF.domain_ids||[]).filter(x=>x!==d.id_domains); }}
+                          />
+                          <span style="font-size:13px;">${d.domain_name}</span>
+                        </label>
+                      `)}
+                    `}
+                  </div>
+                </li>
+              </ul>
+            </div>
+            <div class="hapm-sheet-actions">
+              <button class="button hapm-btn-outline popup-close">Batal</button>
+              <button class="button hapm-btn-primary" @click=${saveCORS}>Simpan</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</template>
+
+<script>
+  import {
+    getWAFRules, createWAFRule, updateWAFRule, deleteWAFRule,
+    setWAFFeature,
+    getWAFBlacklist, createBlacklist, deleteBlacklist,
+    getWAFWhitelist, createWhitelist, deleteWhitelist,
+    getWAFRateLimits, createRateLimit, updateRateLimit, deleteRateLimit,
+    getWAFCORS, createCORSRule, updateCORSRule, deleteCORSRule,
+  } from '../../services/waf.service.js';
+  import { snActivate } from '../../services/sn.service.js';
+  import { getUser } from '../../utils/storage.js';
+  import domainService from '../../services/domain.service.js';
+
+  export default (props, { $f7, $on, $update }) => {
+
+    let loading        = false;
+    let featureEnabled = false;
+
+    let rules      = [];
+    let whitelist  = [];
+    let blacklist  = [];
+    let rateLimits = [];
+    let corsRules  = [];
+    let domains    = [];
+
+    let rulesLoading = false;
+    let wlLoading    = false;
+    let blLoading    = false;
+    let rlLoading    = false;
+    let corsLoading  = false;
+
+    const loaded = { rules: false, whitelist: false, blacklist: false, ratelimit: false, cors: false };
+
+    const user         = getUser() || {};
+    const isSuperAdmin = user.role === 'superadmin';
+    const isAdmin      = ['superadmin', 'admin'].includes(user.role);
+
+    // ── Form state: WAF Rule ──
+    let rFTitle = 'Tambah WAF Rule';
+    let rF      = { name: '', rule_type: 'ip_block', value: '', action: 'deny', enabled: true, domain_ids: [], _id: null };
+
+    // ── Form state: Whitelist ──
+    let wlF = { ip_address: '', description: '', expires_at: '', domain_ids: [] };
+
+    // ── Form state: Blacklist ──
+    let blF = { ip_address: '', reason: '', expires_at: '', domain_ids: [] };
+
+    // ── Form state: Rate Limit ──
+    let rlFTitle = 'Tambah Rate Limit Profile';
+    let rlF      = { name: '', path_pattern: '', max_requests: 100, window_seconds: 60, block_duration_seconds: 300, auto_blacklist_threshold: null, enabled: true, domain_ids: [], _id: null };
+
+    // ── Form state: CORS ──
+    let cFTitle = 'Tambah CORS Rule';
+    let cF      = { name: '', path_pattern: '', allowed_origins_text: '', allowed_methods: 'GET,POST,PUT,DELETE,OPTIONS', allowed_headers: 'Content-Type,Authorization', priority: 10, max_age_seconds: 3600, allow_credentials: false, enabled: true, domain_ids: [], _id: null };
+
+    // ── Helpers ──
+
+    const fmtDate = (d) => {
+      if (!d) return '—';
+      try { return new Date(d).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' }); }
+      catch { return String(d); }
+    };
+
+    const fmtOrigins = (s) => {
+      try {
+        const arr = JSON.parse(s || '[]');
+        if (!arr.length) return '—';
+        return arr.slice(0, 2).join(', ') + (arr.length > 2 ? ` +${arr.length - 2}` : '');
+      } catch { return s || '—'; }
+    };
+
+    const ruleTypeLabel = (t) => ({ ip_block: 'IP', path_block: 'Path', ua_block: 'User-Agent', header_block: 'Header' }[t] || t);
+
+    const ruleTypeColor = (t) => {
+      const map = {
+        ip_block:     { bg: 'rgba(239,68,68,.1)',   text: '#fca5a5', border: 'rgba(239,68,68,.25)'   },
+        path_block:   { bg: 'rgba(245,158,11,.1)',  text: '#fcd34d', border: 'rgba(245,158,11,.25)'  },
+        ua_block:     { bg: 'rgba(139,92,246,.1)',  text: '#c4b5fd', border: 'rgba(139,92,246,.25)'  },
+        header_block: { bg: 'rgba(59,130,246,.1)',  text: '#93c5fd', border: 'rgba(59,130,246,.25)'  },
+      };
+      return map[t] || { bg: 'rgba(100,116,139,.1)', text: '#94a3b8', border: 'rgba(100,116,139,.2)' };
+    };
+
+    const errMsg = (e) => (e.response && e.response.data && e.response.data.message) || e.message || 'Terjadi kesalahan';
+
+    const fmtDomains = (ids) => {
+      if (!ids || ids.length === 0) return null;
+      const names = ids.map(id => { const d = domains.find(x => x.id_domains === id); return d ? d.domain_name : id; });
+      return names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+    };
+
+    const parseDateToISO = (dateStr) => {
+      if (!dateStr) return null;
+      const d = new Date(dateStr + 'T23:59:59Z');
+      if (isNaN(d.getTime())) return false;
+      return d.toISOString();
+    };
+
+    // ── Data loaders ──
+
+    const loadRules = async () => {
+      rulesLoading = true; $update();
+      try {
+        const res  = await getWAFRules();
+        featureEnabled = res.data.feature_enabled;
+        rules          = res.data.rules || [];
+        loaded.rules   = true;
+      } catch (e) { $f7.toast.show({ text: 'Gagal memuat WAF rules', closeTimeout: 2500 }); }
+      finally { rulesLoading = false; $update(); }
+    };
+
+    const loadWhitelist = async () => {
+      wlLoading = true; $update();
+      try {
+        const res    = await getWAFWhitelist();
+        whitelist    = res.data.entries || [];
+        loaded.whitelist = true;
+      } catch (e) { $f7.toast.show({ text: 'Gagal memuat whitelist', closeTimeout: 2500 }); }
+      finally { wlLoading = false; $update(); }
+    };
+
+    const loadBlacklist = async () => {
+      blLoading = true; $update();
+      try {
+        const res    = await getWAFBlacklist();
+        blacklist    = res.data.entries || [];
+        loaded.blacklist = true;
+      } catch (e) { $f7.toast.show({ text: 'Gagal memuat blacklist', closeTimeout: 2500 }); }
+      finally { blLoading = false; $update(); }
+    };
+
+    const loadRateLimits = async () => {
+      rlLoading = true; $update();
+      try {
+        const res    = await getWAFRateLimits();
+        rateLimits   = res.data.profiles || [];
+        loaded.ratelimit = true;
+      } catch (e) { $f7.toast.show({ text: 'Gagal memuat rate limits', closeTimeout: 2500 }); }
+      finally { rlLoading = false; $update(); }
+    };
+
+    const loadCORS = async () => {
+      corsLoading = true; $update();
+      try {
+        const res    = await getWAFCORS();
+        corsRules    = res.data.rules || [];
+        loaded.cors  = true;
+      } catch (e) { $f7.toast.show({ text: 'Gagal memuat CORS rules', closeTimeout: 2500 }); }
+      finally { corsLoading = false; $update(); }
+    };
+
+    const loaderFor = { rules: loadRules, whitelist: loadWhitelist, blacklist: loadBlacklist, ratelimit: loadRateLimits, cors: loadCORS };
+
+    function onTabShow(tabEl) {
+      const key = tabEl.id.replace('waf-', '');
+      if (loaderFor[key] && !loaded[key]) loaderFor[key]();
+    }
+
+    // ── Feature enable / disable ──
+
+    function enableFeature() {
+      $f7.dialog.prompt(
+        'Masukkan kode aktivasi lisensi HAPM yang diperoleh dari indonetsoft.',
+        'Aktivasi Lisensi',
+        async (code) => {
+          if (!code || !code.trim()) return;
+          $f7.dialog.preloader('Memverifikasi lisensi…');
+          try {
+            const res = await snActivate(code.trim());
+            $f7.dialog.close();
+            const d = res.data || {};
+            if (d.premium_enabled) {
+              featureEnabled = true;
+              $update();
+              await loadRules();
+              const institute = d.info && d.info.institute ? d.info.institute : '';
+              $f7.toast.show({
+                text: institute ? `${institute} — WAF diaktifkan` : 'Fitur WAF diaktifkan',
+                closeTimeout: 3000,
+              });
+            } else {
+              const msg = res.message || 'Entitlement tidak mencakup fitur ini atau sudah expired.';
+              $f7.dialog.alert(msg, 'Aktivasi Gagal');
+            }
+          } catch (e) {
+            $f7.dialog.close();
+            $f7.dialog.alert(errMsg(e), 'Aktivasi Gagal');
+          }
+        }
+      );
+    }
+
+    async function disableFeature() {
+      $f7.dialog.confirm(
+        'Nonaktifkan WAF? Data yang tersimpan tidak dihapus, namun perlindungan tidak aktif.',
+        'Nonaktifkan WAF',
+        async () => {
+          try {
+            await setWAFFeature(false);
+            featureEnabled = false;
+            $update();
+            $f7.toast.show({ text: 'WAF dinonaktifkan', closeTimeout: 2500 });
+          } catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+        }
+      );
+    }
+
+    // ── WAF Rules ──
+
+    function openCreateRuleDialog() {
+      rFTitle = 'Tambah WAF Rule';
+      rF = { name: '', rule_type: 'ip_block', value: '', action: 'deny', enabled: true, domain_ids: [], _id: null };
+      $update();
+      $f7.popup.open('#waf-popup-rule');
+    }
+
+    function openEditRuleDialog(rule) {
+      rFTitle = `Edit Rule — ${rule.name}`;
+      rF = { name: rule.name, rule_type: rule.rule_type, value: rule.value, action: rule.action, enabled: rule.enabled, domain_ids: rule.domain_ids || [], _id: rule.id_waf_rules };
+      $update();
+      $f7.popup.open('#waf-popup-rule');
+    }
+
+    async function saveRule() {
+      if (!rF.name || !rF.value) {
+        $f7.toast.show({ text: 'Nama dan nilai rule wajib diisi', closeTimeout: 2500 });
+        return;
+      }
+      const payload = { name: rF.name, rule_type: rF.rule_type, value: rF.value, action: rF.action, enabled: rF.enabled, domain_ids: rF.domain_ids || [] };
+      try {
+        if (rF._id) {
+          await updateWAFRule(rF._id, payload);
+          $f7.toast.show({ text: 'WAF rule diperbarui', closeTimeout: 2000 });
+        } else {
+          await createWAFRule(payload);
+          $f7.toast.show({ text: 'WAF rule ditambahkan', closeTimeout: 2000 });
+        }
+        $f7.popup.close('#waf-popup-rule');
+        await loadRules();
+      } catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+    }
+
+    function confirmDeleteRule(rule) {
+      $f7.dialog.confirm(`Hapus rule "${rule.name}"?`, 'Hapus WAF Rule', async () => {
+        try { await deleteWAFRule(rule.id_waf_rules); await loadRules(); $f7.toast.show({ text: 'WAF rule dihapus', closeTimeout: 2000 }); }
+        catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+      });
+    }
+
+    // ── Whitelist ──
+
+    function openCreateWhitelistDialog() {
+      wlF = { ip_address: '', description: '', expires_at: '', domain_ids: [] };
+      $update();
+      $f7.popup.open('#waf-popup-wl');
+    }
+
+    async function saveWhitelist() {
+      const ip = wlF.ip_address.trim();
+      if (!ip) { $f7.toast.show({ text: 'IP/subnet wajib diisi', closeTimeout: 2500 }); return; }
+      const payload = { ip_address: ip, description: wlF.description.trim(), domain_ids: wlF.domain_ids || [] };
+      if (wlF.expires_at) {
+        const iso = parseDateToISO(wlF.expires_at);
+        if (!iso) { $f7.toast.show({ text: 'Format tanggal tidak valid', closeTimeout: 2500 }); return; }
+        payload.expires_at = iso;
+      }
+      try {
+        await createWhitelist(payload);
+        $f7.popup.close('#waf-popup-wl');
+        await loadWhitelist();
+        $f7.toast.show({ text: 'Whitelist ditambahkan', closeTimeout: 2000 });
+      } catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+    }
+
+    function confirmDeleteWhitelist(entry) {
+      $f7.dialog.confirm(`Hapus whitelist "${entry.ip_address}"?`, 'Hapus Whitelist', async () => {
+        try { await deleteWhitelist(entry.id); await loadWhitelist(); $f7.toast.show({ text: 'Whitelist dihapus', closeTimeout: 2000 }); }
+        catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+      });
+    }
+
+    // ── Blacklist ──
+
+    function openCreateBlacklistDialog() {
+      blF = { ip_address: '', reason: '', expires_at: '', domain_ids: [] };
+      $update();
+      $f7.popup.open('#waf-popup-bl');
+    }
+
+    async function saveBlacklist() {
+      const ip = blF.ip_address.trim();
+      if (!ip) { $f7.toast.show({ text: 'IP/subnet wajib diisi', closeTimeout: 2500 }); return; }
+      const payload = { ip_address: ip, reason: blF.reason.trim(), domain_ids: blF.domain_ids || [] };
+      if (blF.expires_at) {
+        const iso = parseDateToISO(blF.expires_at);
+        if (!iso) { $f7.toast.show({ text: 'Format tanggal tidak valid', closeTimeout: 2500 }); return; }
+        payload.expires_at = iso;
+      }
+      try {
+        await createBlacklist(payload);
+        $f7.popup.close('#waf-popup-bl');
+        await loadBlacklist();
+        $f7.toast.show({ text: 'IP diblacklist', closeTimeout: 2000 });
+      } catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+    }
+
+    function confirmDeleteBlacklist(entry) {
+      $f7.dialog.confirm(`Hapus blacklist "${entry.ip_address}"?`, 'Hapus Blacklist', async () => {
+        try { await deleteBlacklist(entry.id); await loadBlacklist(); $f7.toast.show({ text: 'Blacklist dihapus', closeTimeout: 2000 }); }
+        catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+      });
+    }
+
+    // ── Rate Limiter ──
+
+    function openCreateRLDialog() {
+      rlFTitle = 'Tambah Rate Limit Profile';
+      rlF = { name: '', path_pattern: '', max_requests: 100, window_seconds: 60, block_duration_seconds: 300, auto_blacklist_threshold: null, enabled: true, domain_ids: [], _id: null };
+      $update();
+      $f7.popup.open('#waf-popup-rl');
+    }
+
+    function openEditRLDialog(rl) {
+      rlFTitle = `Edit Profile — ${rl.name}`;
+      rlF = { ...rl, _id: rl.id };
+      $update();
+      $f7.popup.open('#waf-popup-rl');
+    }
+
+    async function saveRL() {
+      if (!rlF.name || !rlF.path_pattern) {
+        $f7.toast.show({ text: 'Nama dan path pattern wajib diisi', closeTimeout: 2500 });
+        return;
+      }
+      if (rlF.max_requests <= 0 || rlF.window_seconds <= 0 || rlF.block_duration_seconds <= 0) {
+        $f7.toast.show({ text: 'Nilai numerik harus lebih dari 0', closeTimeout: 2500 });
+        return;
+      }
+      const payload = {
+        name: rlF.name,
+        path_pattern: rlF.path_pattern,
+        max_requests: rlF.max_requests,
+        window_seconds: rlF.window_seconds,
+        block_duration_seconds: rlF.block_duration_seconds,
+        auto_blacklist_threshold: rlF.auto_blacklist_threshold,
+        enabled: rlF.enabled,
+        domain_ids: rlF.domain_ids || [],
+      };
+      try {
+        if (rlF._id) {
+          await updateRateLimit(rlF._id, payload);
+          $f7.toast.show({ text: 'Rate limit profile diperbarui', closeTimeout: 2000 });
+        } else {
+          await createRateLimit(payload);
+          $f7.toast.show({ text: 'Rate limit profile ditambahkan', closeTimeout: 2000 });
+        }
+        $f7.popup.close('#waf-popup-rl');
+        await loadRateLimits();
+      } catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+    }
+
+    function confirmDeleteRL(rl) {
+      $f7.dialog.confirm(`Hapus profile "${rl.name}"?`, 'Hapus Rate Limit Profile', async () => {
+        try { await deleteRateLimit(rl.id); await loadRateLimits(); $f7.toast.show({ text: 'Rate limit profile dihapus', closeTimeout: 2000 }); }
+        catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+      });
+    }
+
+    // ── CORS ──
+
+    function openCreateCORSDialog() {
+      cFTitle = 'Tambah CORS Rule';
+      cF = { name: '', path_pattern: '', allowed_origins_text: '', allowed_methods: 'GET,POST,PUT,DELETE,OPTIONS', allowed_headers: 'Content-Type,Authorization', priority: 10, max_age_seconds: 3600, allow_credentials: false, enabled: true, domain_ids: [], _id: null };
+      $update();
+      $f7.popup.open('#waf-popup-cors');
+    }
+
+    function openEditCORSDialog(rule) {
+      cFTitle = `Edit CORS — ${rule.name}`;
+      const originsText = (() => { try { return JSON.parse(rule.allowed_origins || '[]').join('\n'); } catch { return ''; } })();
+      cF = { ...rule, allowed_origins_text: originsText, _id: rule.id };
+      $update();
+      $f7.popup.open('#waf-popup-cors');
+    }
+
+    async function saveCORS() {
+      if (!cF.name || !cF.path_pattern) {
+        $f7.toast.show({ text: 'Nama dan path pattern wajib diisi', closeTimeout: 2500 });
+        return;
+      }
+      const origins = cF.allowed_origins_text.split('\n').map(s => s.trim()).filter(Boolean);
+      const payload = {
+        name: cF.name,
+        path_pattern: cF.path_pattern,
+        allowed_origins: JSON.stringify(origins),
+        allowed_methods: cF.allowed_methods,
+        allowed_headers: cF.allowed_headers,
+        priority: cF.priority,
+        max_age_seconds: cF.max_age_seconds,
+        allow_credentials: cF.allow_credentials,
+        enabled: cF.enabled,
+        domain_ids: cF.domain_ids || [],
+      };
+      try {
+        if (cF._id) {
+          await updateCORSRule(cF._id, payload);
+          $f7.toast.show({ text: 'CORS rule diperbarui', closeTimeout: 2000 });
+        } else {
+          await createCORSRule(payload);
+          $f7.toast.show({ text: 'CORS rule ditambahkan', closeTimeout: 2000 });
+        }
+        $f7.popup.close('#waf-popup-cors');
+        await loadCORS();
+      } catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+    }
+
+    function confirmDeleteCORS(rule) {
+      $f7.dialog.confirm(`Hapus CORS rule "${rule.name}"?`, 'Hapus CORS Rule', async () => {
+        try { await deleteCORSRule(rule.id); await loadCORS(); $f7.toast.show({ text: 'CORS rule dihapus', closeTimeout: 2000 }); }
+        catch (e) { $f7.dialog.alert(errMsg(e), 'Error'); }
+      });
+    }
+
+    // ── Lifecycle ──
+
+    $on('pageAfterIn', async () => {
+      rules = []; whitelist = []; blacklist = []; rateLimits = []; corsRules = []; domains = [];
+      Object.keys(loaded).forEach(k => loaded[k] = false);
+      $update();
+      $f7.on('tabShow', onTabShow);
+      loadRules();
+      try {
+        const res = await domainService.getList({ limit: 500 });
+        domains = res.data?.items || [];
+      } catch { /* domain list non-critical */ }
+    });
+
+    $on('pageBeforeOut', () => {
+      $f7.off('tabShow', onTabShow);
+    });
+
+    return $render;
+  };
+</script>

@@ -1,0 +1,532 @@
+<template>
+  <div class="page" data-name="ssl-detail">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a class="link back"><i class="material-icons">arrow_back</i></a>
+        </div>
+        <div class="title">${cert ? cert.name : 'Certificate Detail'}</div>
+        <div class="right">
+          ${cert ? $h`
+            <a href="#" class="link icon-only" title="Hapus"
+              @click=${(e) => { e.preventDefault(); doDelete(); }}>
+              <i class="material-icons" style="color:#ef4444;">delete</i>
+            </a>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      ${pageLoading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : !cert ? $h`
+        <div class="hapm-empty">
+          <i class="material-icons">error_outline</i>
+          <div class="hapm-empty-title">Certificate tidak ditemukan</div>
+        </div>
+      ` : $h`
+
+        <!-- ── Info Card ─────────────────────────────────────── -->
+        <div class="hapm-form-section" style="margin-top:16px;">
+          <div class="list no-hairlines-md">
+            <ul>
+              <li class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Status</div>
+                  <div class="item-after">
+                    <span class="hapm-badge ${statusBadge(cert.status)}">
+                      ${cert.status === 'issuing' ? $h`<span class="hapm-badge-dot" style="animation:pulse 1.2s infinite;"></span>` : ''}
+                      ${statusLabel(cert.status)}
+                    </span>
+                  </div>
+                </div>
+              </li>
+              <li class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Provider</div>
+                  <div class="item-after">${cert.provider || '-'}</div>
+                </div>
+              </li>
+              <li class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Challenge</div>
+                  <div class="item-after">${cert.challenge || 'none'}</div>
+                </div>
+              </li>
+              <li class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Domain Utama</div>
+                  <div class="item-after hapm-td-mono" style="font-size:13px;">${cert.primary_domain || '-'}</div>
+                </div>
+              </li>
+              ${Array.isArray(cert.domains) && cert.domains.length > 1 ? $h`
+                <li class="item-content">
+                  <div class="item-inner" style="flex-direction:column;align-items:flex-start;padding:10px 0;">
+                    <div class="item-title" style="margin-bottom:6px;">Semua Domain</div>
+                    <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                      ${cert.domains.map(d => $h`
+                        <span class="hapm-badge hapm-badge-hc-none" style="font-family:monospace;">${d}</span>
+                      `)}
+                    </div>
+                  </div>
+                </li>
+              ` : ''}
+              ${cert.zone ? $h`
+                <li class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">Zone</div>
+                    <div class="item-after">${cert.zone}</div>
+                  </div>
+                </li>
+              ` : ''}
+              <li class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Diterbitkan</div>
+                  <div class="item-after">${formatDate(cert.issued_at)}</div>
+                </div>
+              </li>
+              <li class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Kadaluarsa</div>
+                  <div class="item-after">${formatDate(cert.expires_at)} ${(() => {
+                    const _d = certDaysLeft(cert.expires_at);
+                    if (_d === null) return '';
+                    const _c = _d < 14 ? 'color:#ef4444' : _d < 30 ? 'color:#f59e0b' : 'color:#16a34a';
+                    return $h`<span style="font-size:12px;margin-left:4px;${_c}">(${_d} hari)</span>`;
+                  })()}</div>
+                </div>
+              </li>
+              ${cert.fingerprint ? $h`
+                <li class="item-content">
+                  <div class="item-inner" style="flex-direction:column;align-items:flex-start;padding:10px 0;">
+                    <div class="item-title" style="margin-bottom:4px;">Fingerprint (SHA-256)</div>
+                    <div style="font-family:monospace;font-size:11px;color:#475569;word-break:break-all;">${cert.fingerprint}</div>
+                  </div>
+                </li>
+              ` : ''}
+              ${cert.error_message ? $h`
+                <li class="item-content">
+                  <div class="item-inner" style="flex-direction:column;align-items:flex-start;padding:10px 0;">
+                    <div class="item-title" style="color:#ef4444;margin-bottom:4px;">Error</div>
+                    <div style="font-size:12px;color:#dc2626;">${cert.error_message}</div>
+                  </div>
+                </li>
+              ` : ''}
+              <li class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">Auto Renew</div>
+                  <div class="item-after">
+                    ${cert.auto_renew
+                      ? $h`<i class="material-icons hapm-icon-ok">check_circle</i>`
+                      : $h`<i class="material-icons hapm-icon-neutral">remove_circle</i>`
+                    }
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- ── Aksi Certificate ──────────────────────────────── -->
+        <div class="block-title">Aksi</div>
+        <div style="padding:0 16px 16px;display:flex;gap:8px;flex-wrap:wrap;">
+          ${cert.status === 'pending' || cert.status === 'error' ? $h`
+            <button class="button hapm-btn-primary"
+              style="height:38px;border-radius:8px;padding:0 16px;"
+              @click=${doIssue}>
+              <i class="material-icons" style="font-size:16px;margin-right:4px;">play_circle</i>
+              Issue Certificate
+            </button>
+          ` : ''}
+          ${cert.status === 'active' || cert.status === 'expired' ? $h`
+            <button class="button hapm-btn-outline"
+              style="height:38px;border-radius:8px;padding:0 16px;"
+              @click=${doRenew}>
+              <i class="material-icons" style="font-size:16px;margin-right:4px;">autorenew</i>
+              Renew
+            </button>
+          ` : ''}
+          ${cert.status === 'active' ? $h`
+            <button class="button hapm-btn-primary"
+              style="height:38px;border-radius:8px;padding:0 16px;"
+              @click=${openDeploySheet}>
+              <i class="material-icons" style="font-size:16px;margin-right:4px;">cloud_upload</i>
+              Deploy ke Node
+            </button>
+            <button class="button"
+              style="height:38px;border-radius:8px;padding:0 16px;background:rgba(239,68,68,0.1);color:#dc2626;border:1px solid rgba(239,68,68,0.2);"
+              @click=${doRevoke}>
+              Revoke
+            </button>
+          ` : ''}
+        </div>
+
+        <!-- ── Deploy Sheet ───────────────────────────────────── -->
+        <div class="sheet-modal hapm-sheet-modal" id="cert-deploy-sheet">
+          <div class="sheet-modal-inner" style="max-height:70vh;overflow-y:auto;">
+            <div class="hapm-sheet-content">
+              <div class="hapm-sheet-title">Deploy Certificate ke Node</div>
+              ${nodesLoading ? $h`
+                <div style="text-align:center;padding:20px 0;"><span class="preloader"></span></div>
+              ` : nodes.length === 0 ? $h`
+                <div style="text-align:center;padding:16px;color:#94a3b8;font-size:13px;">Tidak ada node tersedia</div>
+              ` : $h`
+                <div style="padding:8px 0;font-size:12px;color:#64748b;text-align:center;">
+                  Pilih node tujuan, atau kosongkan semua untuk deploy ke semua node.
+                </div>
+                <div class="list no-hairlines-md" style="margin:0;">
+                  <ul>
+                    ${nodes.map((node) => $h`
+                      <li>
+                        <label class="item-checkbox item-content">
+                          <input type="checkbox" name="deploy_node"
+                            value="${node.id_nodes}"
+                            ${selectedNodeIds.includes(node.id_nodes) ? 'checked' : ''}
+                            @change=${(e) => {
+                              if (e.target.checked) selectedNodeIds = [...selectedNodeIds, node.id_nodes];
+                              else selectedNodeIds = selectedNodeIds.filter(id => id !== node.id_nodes);
+                            }} />
+                          <i class="icon icon-checkbox"></i>
+                          <div class="item-inner">
+                            <div class="item-title">
+                              ${node.name}
+                              <span class="hapm-badge hapm-badge-${node.status}" style="margin-left:6px;font-size:10px;">${node.status}</span>
+                            </div>
+                            <div class="item-after" style="font-size:12px;color:#94a3b8;">${node.ip_address}</div>
+                          </div>
+                        </label>
+                      </li>
+                    `)}
+                  </ul>
+                </div>
+              `}
+              <div class="hapm-sheet-actions">
+                <button class="button hapm-btn-outline sheet-close">Batal</button>
+                <button class="button hapm-btn-primary" @click=${doDeploy}
+                  ${deploying ? 'disabled' : ''}>
+                  ${deploying ? $h`<span class="preloader preloader-white" style="width:16px;height:16px;margin-right:6px;"></span>` : ''}
+                  ${selectedNodeIds.length === 0 ? 'Deploy ke Semua Node' : `Deploy ke ${selectedNodeIds.length} Node`}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ── Jobs History ───────────────────────────────────── -->
+        <div class="block-title" style="margin-top:0;">Riwayat Jobs</div>
+        ${jobsLoading ? $h`
+          <div style="text-align:center;padding:16px;"><span class="preloader"></span></div>
+        ` : jobs.length === 0 ? $h`
+          <div style="padding:12px 16px;color:#94a3b8;font-size:13px;">Belum ada job</div>
+        ` : $h`
+          <div class="hapm-table-wrap" style="margin:0 16px 16px;">
+            <table class="hapm-table">
+              <thead>
+                <tr>
+                  <th>Tipe</th>
+                  <th>Status</th>
+                  <th>Mulai</th>
+                  <th>Selesai</th>
+                  <th>Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${jobs.map((job) => $h`
+                  <tr>
+                    <td data-label="Tipe">
+                      <span class="hapm-badge hapm-badge-hc-${job.job_type === 'issue' ? 'http' : job.job_type === 'renew' ? 'tcp' : 'none'}">
+                        ${job.job_type}
+                      </span>
+                    </td>
+                    <td data-label="Status">
+                      <span class="hapm-badge ${jobStatusBadge(job.status)}">${job.status}</span>
+                    </td>
+                    <td data-label="Mulai">${formatDate(job.started_at)}</td>
+                    <td data-label="Selesai">${formatDate(job.finished_at)}</td>
+                    <td data-label="Error" style="font-size:11px;color:#ef4444;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${job.error_message}">
+                      ${job.error_message || '-'}
+                    </td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+
+        <!-- ── Deployments History ────────────────────────────── -->
+        <div class="block-title">Riwayat Deployment</div>
+        ${deploymentsLoading ? $h`
+          <div style="text-align:center;padding:16px;"><span class="preloader"></span></div>
+        ` : deployments.length === 0 ? $h`
+          <div style="padding:12px 16px;color:#94a3b8;font-size:13px;margin-bottom:16px;">Belum ada deployment</div>
+        ` : $h`
+          <div class="hapm-table-wrap" style="margin:0 16px 32px;">
+            <table class="hapm-table">
+              <thead>
+                <tr>
+                  <th>Node</th>
+                  <th>Status</th>
+                  <th>Waktu</th>
+                  <th>Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${deployments.map((dep) => $h`
+                  <tr>
+                    <td data-label="Node"><strong>${dep.node_name || dep.id_nodes}</strong></td>
+                    <td data-label="Status">
+                      <span class="hapm-badge ${depStatusBadge(dep.status)}">${dep.status}</span>
+                    </td>
+                    <td data-label="Waktu">${formatDate(dep.deployed_at)}</td>
+                    <td data-label="Error" style="font-size:11px;color:#ef4444;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${dep.error_message}">
+                      ${dep.error_message || '-'}
+                    </td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+      `}
+
+    </div>
+  </div>
+</template>
+<script>
+  import certificateService from '../../services/certificate.service.js';
+  import nodeService        from '../../services/node.service.js';
+  import { formatDate, certDaysLeft } from '../../utils/format.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    const certUUID = props.uuid;
+
+    let pageLoading      = true;
+    let cert             = null;
+    let jobs             = [];
+    let jobsLoading      = false;
+    let deployments      = [];
+    let deploymentsLoading = false;
+    let nodes            = [];
+    let nodesLoading     = false;
+    let selectedNodeIds  = [];
+    let deploying        = false;
+    let refreshTimer     = null;
+
+    // ── Helpers ──────────────────────────────────────────────
+    const statusBadge = (s) => ({
+      pending : 'hapm-badge-unknown',
+      issuing : 'hapm-badge-running',
+      active  : 'hapm-badge-success',
+      expired : 'hapm-badge-pending',
+      revoked : 'hapm-badge-unknown',
+      error   : 'hapm-badge-failed',
+    }[s] || 'hapm-badge-unknown');
+
+    const statusLabel = (s) => ({
+      pending : 'Pending',
+      issuing : 'Issuing…',
+      active  : 'Active',
+      expired : 'Expired',
+      revoked : 'Revoked',
+      error   : 'Error',
+    }[s] || s || '-');
+
+    const jobStatusBadge = (s) => ({
+      pending : 'hapm-badge-unknown',
+      running : 'hapm-badge-running',
+      success : 'hapm-badge-success',
+      failed  : 'hapm-badge-failed',
+    }[s] || 'hapm-badge-unknown');
+
+    const depStatusBadge = (s) => ({
+      pending   : 'hapm-badge-unknown',
+      deploying : 'hapm-badge-running',
+      success   : 'hapm-badge-success',
+      failed    : 'hapm-badge-failed',
+    }[s] || 'hapm-badge-unknown');
+
+    // ── Load ──────────────────────────────────────────────────
+    const loadCert = async () => {
+      try {
+        const res = await certificateService.getOne(certUUID);
+        cert = res.data || null;
+      } catch (_) {
+        cert = null;
+      }
+    };
+
+    const loadJobs = async () => {
+      jobsLoading = true;
+      $update();
+      try {
+        const res = await certificateService.listJobs(certUUID);
+        jobs = res.datas || [];
+      } catch (_) { jobs = []; }
+      finally { jobsLoading = false; $update(); }
+    };
+
+    const loadDeployments = async () => {
+      deploymentsLoading = true;
+      $update();
+      try {
+        const res = await certificateService.listDeployments(certUUID);
+        deployments = res.datas || [];
+      } catch (_) { deployments = []; }
+      finally { deploymentsLoading = false; $update(); }
+    };
+
+    const loadAll = async (silent = false) => {
+      if (!silent) pageLoading = true;
+      $update();
+      await loadCert();
+      pageLoading = false;
+      $update();
+      loadJobs();
+      loadDeployments();
+    };
+
+    const startRefreshLoop = () => {
+      stopRefreshLoop();
+      refreshTimer = setInterval(async () => {
+        await loadCert();
+        await loadJobs();
+        $update();
+        if (cert?.status !== 'issuing') stopRefreshLoop();
+      }, 5000);
+    };
+
+    const stopRefreshLoop = () => {
+      if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+    };
+
+    // ── Issue ─────────────────────────────────────────────────
+    const doIssue = () => {
+      $f7.dialog.confirm(
+        `Issue certificate <strong>${cert.name}</strong>?`,
+        'Konfirmasi Issue',
+        async () => {
+          $f7.progressbar.show('multi');
+          try {
+            await certificateService.issue(certUUID);
+            $f7.toast.show({ text: 'Penerbitan dimulai…', closeTimeout: 3000 });
+            await loadCert();
+            $update();
+            startRefreshLoop();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          } finally {
+            $f7.progressbar.hide();
+          }
+        }
+      );
+    };
+
+    // ── Renew ─────────────────────────────────────────────────
+    const doRenew = () => {
+      $f7.dialog.confirm(
+        `Renew certificate <strong>${cert.name}</strong>?`,
+        'Konfirmasi Renew',
+        async () => {
+          $f7.progressbar.show('multi');
+          try {
+            await certificateService.renew(certUUID);
+            $f7.toast.show({ text: 'Renewal dimulai…', closeTimeout: 3000 });
+            await loadCert();
+            $update();
+            startRefreshLoop();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          } finally {
+            $f7.progressbar.hide();
+          }
+        }
+      );
+    };
+
+    // ── Revoke ────────────────────────────────────────────────
+    const doRevoke = () => {
+      $f7.dialog.confirm(
+        `Revoke certificate <strong>${cert.name}</strong>? Tindakan ini tidak bisa dibatalkan.`,
+        'Konfirmasi Revoke',
+        async () => {
+          $f7.progressbar.show('multi');
+          try {
+            await certificateService.revoke(certUUID);
+            $f7.toast.show({ text: 'Certificate direvoke', closeTimeout: 2500 });
+            await loadCert();
+            $update();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal Revoke');
+          } finally {
+            $f7.progressbar.hide();
+          }
+        }
+      );
+    };
+
+    // ── Deploy Sheet ──────────────────────────────────────────
+    const openDeploySheet = async () => {
+      selectedNodeIds = [];
+      nodesLoading = true;
+      $update();
+      $f7.sheet.open('#cert-deploy-sheet');
+      try {
+        const res = await nodeService.getList({ limit: 200 });
+        nodes = res.data?.items ?? [];
+      } catch (_) { nodes = []; }
+      finally { nodesLoading = false; $update(); }
+    };
+
+    const doDeploy = async () => {
+      deploying = true;
+      $update();
+      try {
+        await certificateService.deploy(certUUID, selectedNodeIds);
+        $f7.sheet.close('#cert-deploy-sheet');
+        const msg = selectedNodeIds.length === 0
+          ? 'Deployment dimulai ke semua node'
+          : `Deployment dimulai ke ${selectedNodeIds.length} node`;
+        $f7.toast.show({ text: msg, closeTimeout: 2500 });
+        await loadDeployments();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal Deploy');
+      } finally {
+        deploying = false;
+        $update();
+      }
+    };
+
+    // ── Delete ────────────────────────────────────────────────
+    const doDelete = () => {
+      $f7.dialog.confirm(
+        `Hapus certificate <strong>${cert?.name}</strong>? File PEM juga akan dihapus.`,
+        'Konfirmasi Hapus',
+        async () => {
+          $f7.progressbar.show('multi');
+          try {
+            await certificateService.delete(certUUID);
+            $f7.toast.show({ text: 'Certificate dihapus', closeTimeout: 2000 });
+            $f7router.back();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal Hapus');
+          } finally {
+            $f7.progressbar.hide();
+          }
+        }
+      );
+    };
+
+    // ── Lifecycle ─────────────────────────────────────────────
+    $on('pageAfterIn', () => {
+      loadAll().then(() => {
+        if (cert?.status === 'issuing') startRefreshLoop();
+      });
+    });
+    $on('pageBeforeOut', () => { stopRefreshLoop(); });
+
+    return $render;
+  };
+</script>

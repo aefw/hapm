@@ -1,0 +1,27 @@
+<template>
+  <div class="page" data-name="not-found">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a class="link back"><i class="material-icons">arrow_back</i></a>
+        </div>
+        <div class="title">Halaman Tidak Ditemukan</div>
+      </div>
+    </div>
+    <div class="page-content">
+      <div class="hapm-empty" style="padding: 80px 20px;">
+        <i class="material-icons" style="font-size:64px; color:#e2e8f0;">search_off</i>
+        <div class="hapm-empty-title" style="font-size:18px;">404 — Halaman Tidak Ditemukan</div>
+        <div class="hapm-empty-sub" style="margin-top:8px;">
+          <a href="/dashboard" class="hapm-btn-primary">Kembali ke Dashboard</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+  export default (props, { $on }) => {
+    return $render;
+  };
+</script>

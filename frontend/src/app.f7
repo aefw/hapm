@@ -1,0 +1,351 @@
+<template>
+  <div id="app">
+
+    <!-- Left Panel / Sidebar — always visible di desktop (breakpoint 1024px) -->
+    <div class="panel panel-left panel-init hapm-panel" data-visible-breakpoint="1024">
+      <div class="hapm-sidebar">
+
+        <!-- Logo -->
+        <div class="hapm-sidebar-logo">
+          <div class="hapm-sidebar-logo-icon">
+            <i class="material-icons">dns</i>
+          </div>
+          <div class="hapm-sidebar-logo-text">
+            <div class="hapm-sidebar-logo-title">HAProxy</div>
+            <div class="hapm-sidebar-logo-sub">Manager</div>
+          </div>
+          ${alertCount > 0 ? $h`
+            <a href="#" class="hapm-alert-bell" @click=${openAlertSheet}>
+              <i class="material-icons">notifications_active</i>
+              <span class="hapm-alert-badge">${alertCount}</span>
+            </a>
+          ` : ''}
+        </div>
+
+        <!-- Nav -->
+        <div class="hapm-sidebar-nav">
+          <div class="list hapm-nav-list">
+            <ul>
+              <li>
+                <a href="/dashboard" class="item-link hapm-nav-item ${activeRoute('/dashboard')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">dashboard</i></div>
+                    <div class="item-inner"><div class="item-title">Dashboard</div></div>
+                  </div>
+                </a>
+              </li>
+
+              <li class="hapm-nav-section"><span>Infrastructure</span></li>
+
+              <li>
+                <a href="/nodes" class="item-link hapm-nav-item ${activeRoute('/nodes')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">computer</i></div>
+                    <div class="item-inner"><div class="item-title">Nodes</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/backends" class="item-link hapm-nav-item ${activeRoute('/backends')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">device_hub</i></div>
+                    <div class="item-inner"><div class="item-title">Backend Pools</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/domains" class="item-link hapm-nav-item ${activeRoute('/domains')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">language</i></div>
+                    <div class="item-inner"><div class="item-title">Domains</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/tcp" class="item-link hapm-nav-item ${activeRoute('/tcp')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">swap_horiz</i></div>
+                    <div class="item-inner"><div class="item-title">TCP Services</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/ssl" class="item-link hapm-nav-item ${activeRoute('/ssl')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">lock</i></div>
+                    <div class="item-inner"><div class="item-title">SSL Certs</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/userlist" class="item-link hapm-nav-item ${activeRoute('/userlist')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">shield</i></div>
+                    <div class="item-inner"><div class="item-title">Domain Auth</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/settings/waf" class="item-link hapm-nav-item ${activeRoute('/settings/waf')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">security</i></div>
+                    <div class="item-inner"><div class="item-title">WAF</div></div>
+                  </div>
+                </a>
+              </li>
+
+              <li class="hapm-nav-section"><span>Operations</span></li>
+
+              <li>
+                <a href="/deployments" class="item-link hapm-nav-item ${activeRoute('/deployments')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">rocket_launch</i></div>
+                    <div class="item-inner"><div class="item-title">Deployments</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/replications" class="item-link hapm-nav-item ${activeRoute('/replications')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">sync</i></div>
+                    <div class="item-inner"><div class="item-title">Replications</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/revisions" class="item-link hapm-nav-item ${activeRoute('/revisions')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">history</i></div>
+                    <div class="item-inner"><div class="item-title">Revisions</div></div>
+                  </div>
+                </a>
+              </li>
+
+              <li class="hapm-nav-section"><span>System</span></li>
+
+              <li>
+                <a href="/settings/error-pages" class="item-link hapm-nav-item ${activeRoute('/settings/error-pages')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">error_outline</i></div>
+                    <div class="item-inner"><div class="item-title">Error Pages</div></div>
+                  </div>
+                </a>
+              </li>
+
+              <li>
+                <a href="/audit" class="item-link hapm-nav-item ${activeRoute('/audit')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">assignment</i></div>
+                    <div class="item-inner"><div class="item-title">Audit Logs</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/settings" class="item-link hapm-nav-item ${activeRoute('/settings')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">settings</i></div>
+                    <div class="item-inner"><div class="item-title">Settings</div></div>
+                  </div>
+                </a>
+              </li>
+              <li>
+                <a href="/license" class="item-link hapm-nav-item ${activeRoute('/license')}">
+                  <div class="item-content">
+                    <div class="item-media"><i class="material-icons">verified</i></div>
+                    <div class="item-inner"><div class="item-title">Lisensi</div></div>
+                  </div>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- User footer -->
+        ${isLoggedIn ? $h`
+          <div class="hapm-sidebar-footer">
+            <div class="hapm-sidebar-user">
+              <div class="hapm-sidebar-avatar">
+                <i class="material-icons">account_circle</i>
+              </div>
+              <div class="hapm-sidebar-user-info">
+                <div class="hapm-sidebar-username">${currentUser.username || '-'}</div>
+                <div class="hapm-sidebar-role hapm-role-badge hapm-role-${currentUser.role || 'viewer'}">${currentUser.role || '-'}</div>
+              </div>
+              <a href="#" class="hapm-sidebar-logout" @click=${doLogout}>
+                <i class="material-icons">logout</i>
+              </a>
+            </div>
+          </div>
+        ` : ''}
+
+      </div>
+    </div>
+
+    <!-- Alert Sheet -->
+    <div class="sheet-modal hapm-alert-sheet" id="hapm-alert-sheet" style="height:auto;max-height:70vh;">
+      <div class="sheet-modal-inner">
+        <div class="hapm-sheet-content">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <i class="material-icons" style="color:#ef4444;font-size:20px;">warning</i>
+              <span class="hapm-sheet-title" style="margin:0;">Peringatan SSL</span>
+            </div>
+            <a href="#" class="link sheet-close" style="color:#94a3b8;"><i class="material-icons">close</i></a>
+          </div>
+          <div style="overflow-y:auto;max-height:50vh;">
+            ${alertItems.length === 0 ? $h`
+              <div class="hapm-empty" style="padding:24px 0;">
+                <i class="material-icons" style="color:#22c55e;">check_circle</i>
+                <div class="hapm-empty-title">Semua SSL Normal</div>
+              </div>
+            ` : alertItems.map(a => $h`
+              <div class="hapm-alert-item">
+                <div class="hapm-alert-item-icon ${a.type === 'cert_error' ? 'red' : 'amber'}">
+                  <i class="material-icons">${a.type === 'cert_error' ? 'error' : 'cloud_off'}</i>
+                </div>
+                <div class="hapm-alert-item-body">
+                  <div class="hapm-alert-item-title">${a.title}</div>
+                  <div class="hapm-alert-item-msg">${a.message}</div>
+                </div>
+              </div>
+            `)}
+          </div>
+          ${alertItems.length > 0 ? $h`
+            <div style="margin-top:12px;">
+              <a href="/ssl" @click=${() => { $f7.sheet.close('#hapm-alert-sheet'); }} class="button button-fill button-round" style="background:#3b82f6;">
+                Lihat SSL Certificates
+              </a>
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+
+    <!-- Main View -->
+    <div class="view view-main view-init safe-areas" data-url="/"></div>
+
+  </div>
+</template>
+<script>
+  import { getAlerts } from './services/alert.service.js';
+
+  export default (props, { $on, $f7, $update, $ }) => {
+    let isLoggedIn = false;
+    let currentUser = {};
+    let currentRoute = '/';
+    let isLoginPage = false;
+    let alertCount = 0;
+    let alertItems = [];
+    let alertTimer = null;
+
+    const refreshAuth = () => {
+      const stored = localStorage.getItem('hapm_user');
+      const token  = localStorage.getItem('hapm_access_token');
+      isLoggedIn   = !!(stored && token);
+      try {
+        currentUser = stored ? JSON.parse(stored) : {};
+      } catch (e) {
+        currentUser = {};
+      }
+    };
+
+    const activeRoute = (prefix) => {
+      if (prefix === '/dashboard') {
+        return currentRoute === '/dashboard' || currentRoute === '/' ? 'hapm-nav-active' : '';
+      }
+      return currentRoute.startsWith(prefix) ? 'hapm-nav-active' : '';
+    };
+
+    const fetchAlerts = async () => {
+      if (!isLoggedIn) return;
+      try {
+        const res = await getAlerts();
+        alertCount = res.data?.count || 0;
+        alertItems = res.data?.items || [];
+        $update();
+      } catch (_) {
+        // silent — jangan ganggu UI jika endpoint gagal
+      }
+    };
+
+    const startAlertPolling = () => {
+      fetchAlerts();
+      alertTimer = setInterval(fetchAlerts, 5 * 60 * 1000); // setiap 5 menit
+    };
+
+    const stopAlertPolling = () => {
+      if (alertTimer) { clearInterval(alertTimer); alertTimer = null; }
+    };
+
+    const openAlertSheet = (e) => {
+      e.preventDefault();
+      $f7.sheet.open('#hapm-alert-sheet');
+    };
+
+    $on('pageMounted', () => {
+      refreshAuth();
+      $update();
+
+      $f7.on('hapm:auth:changed', () => {
+        refreshAuth();
+        $update();
+        if (isLoggedIn) {
+          startAlertPolling();
+        } else {
+          stopAlertPolling();
+          alertCount = 0;
+          alertItems = [];
+        }
+      });
+
+      const applyPanelState = (routeUrl) => {
+        const onLogin = routeUrl === '/login';
+        if (onLogin === isLoginPage) return;
+        isLoginPage = onLogin;
+        const panel = $f7.panel.get('left');
+        if (!panel) return;
+        if (isLoginPage) {
+          panel.disableVisibleBreakpoint();
+          panel.close(false);
+        } else {
+          panel.enableVisibleBreakpoint();
+        }
+      };
+
+      $f7.on('routeChange', (newRoute) => {
+        currentRoute = newRoute.url || '/';
+        applyPanelState(currentRoute);
+        $update();
+      });
+
+      // Terapkan state panel untuk route awal (authGuard redirect ke /login terjadi setelah mount)
+      setTimeout(() => {
+        const route = $f7.views?.main?.router?.currentRoute?.url || '/';
+        applyPanelState(route);
+      }, 0);
+
+      if (isLoggedIn) startAlertPolling();
+    });
+
+    $on('pageBeforeRemove', () => {
+      stopAlertPolling();
+    });
+
+    const doLogout = (e) => {
+      e.preventDefault();
+      $f7.dialog.confirm('Keluar dari aplikasi?', 'Konfirmasi', () => {
+        stopAlertPolling();
+        localStorage.removeItem('hapm_access_token');
+        localStorage.removeItem('hapm_refresh_token');
+        localStorage.removeItem('hapm_user');
+        $f7.emit('hapm:auth:changed');
+        $f7.views.main.router.navigate('/login', {
+          clearPreviousHistory: true,
+          reloadAll: true,
+        });
+      });
+    };
+
+    return $render;
+  };
+</script>

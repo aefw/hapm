@@ -1,0 +1,164 @@
+<template>
+  <div class="page no-navbar hapm-login-page" data-name="login">
+    <div class="page-content">
+      <div class="hapm-login-box">
+
+        <!-- Logo -->
+        <div class="hapm-login-logo">
+          <div class="hapm-login-logo-icon">
+            <i class="material-icons">dns</i>
+          </div>
+          <div>
+            <div class="hapm-login-logo-title">HAProxy</div>
+            <div class="hapm-login-logo-sub">Manager</div>
+          </div>
+        </div>
+
+        <div class="hapm-login-title">Selamat Datang</div>
+        <div class="hapm-login-sub">Masuk ke HAProxy Manager</div>
+
+        ${errorMsg ? $h`
+          <div class="uk-alert uk-alert-danger uk-border-rounded" style="margin-bottom:16px;">
+            <p class="uk-margin-remove">
+              <span uk-icon="icon: warning; ratio: 0.85"></span>
+              ${errorMsg}
+            </p>
+          </div>
+        ` : ''}
+
+        <!-- Form -->
+        <div class="list no-hairlines no-margin-vertical">
+          <ul>
+            <li class="item-content item-input">
+              <div class="item-media">
+                <i class="material-icons" style="color:var(--f7-list-item-subtitle-text-color);">person</i>
+              </div>
+              <div class="item-inner">
+                <div class="item-title item-label">Username</div>
+                <div class="item-input-wrap">
+                  <input type="text" name="username" placeholder="Masukkan username"
+                    autocomplete="username" value="${form.username}"
+                    @input=${(e) => { form.username = e.target.value; }}
+                    @keyup=${onKeyUp} />
+                </div>
+              </div>
+            </li>
+            <li class="item-content item-input">
+              <div class="item-media">
+                <i class="material-icons" style="color:var(--f7-list-item-subtitle-text-color);">lock</i>
+              </div>
+              <div class="item-inner">
+                <div class="item-title item-label">Password</div>
+                <div class="item-input-wrap">
+                  <input type="${showPass ? 'text' : 'password'}" name="password"
+                    placeholder="Masukkan password" autocomplete="current-password"
+                    @input=${(e) => { form.password = e.target.value; }}
+                    @keyup=${onKeyUp} />
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+
+        <!-- Konfigurasi Server (collapsible) -->
+        <div style="margin-top:12px;">
+          <button type="button" @click=${toggleServer}
+            style="background:none;border:none;padding:0;cursor:pointer;display:flex;align-items:center;gap:4px;
+                   font-size:12px;color:var(--f7-list-item-subtitle-text-color);width:100%;justify-content:center;">
+            <i class="material-icons" style="font-size:15px;">dns</i>
+            Konfigurasi Server
+            <i class="material-icons" style="font-size:15px;">${showServer ? 'expand_less' : 'expand_more'}</i>
+          </button>
+
+          ${showServer ? $h`
+            <div class="list no-hairlines no-margin-vertical" style="margin-top:8px;">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-media">
+                    <i class="material-icons" style="color:var(--f7-list-item-subtitle-text-color);">api</i>
+                  </div>
+                  <div class="item-inner">
+                    <div class="item-title item-label">
+                      HAPM Backend URL
+                      <div style="font-size:10px;color:#94a3b8;font-weight:400;">Disimpan otomatis di perangkat</div>
+                    </div>
+                    <div class="item-input-wrap">
+                      <input type="url" placeholder="https://hapm.example.com/api/v1"
+                        value="${form.api_url}"
+                        @input=${(e) => { form.api_url = e.target.value; }} />
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="uk-padding-small uk-padding-remove-horizontal uk-padding-remove-bottom">
+          <button class="button button-fill button-large" style="border-radius:8px;"
+            @click=${doLogin} ${loading ? 'disabled' : ''}>
+            ${loading
+              ? $h`<span class="preloader preloader-white" style="width:20px;height:20px;"></span>`
+              : $h`Masuk`
+            }
+          </button>
+        </div>
+
+        <p class="uk-text-center uk-text-small uk-text-muted uk-margin-small-top uk-margin-remove-bottom">
+          HAProxy Manager v1.1.1
+        </p>
+
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+  import authService from '../services/auth.service.js';
+  import { getApiUrl, setApiUrl } from '../utils/storage.js';
+  import config from '../config.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    let loading    = false;
+    let errorMsg   = '';
+    let showPass   = false;
+    let showServer = false;
+    let form       = { username: '', password: '', api_url: getApiUrl() || config.api_url };
+
+    const toggleServer = () => {
+      showServer = !showServer;
+      $update();
+    };
+
+    const doLogin = async () => {
+      if (!form.username || !form.password) {
+        errorMsg = 'Username dan password wajib diisi';
+        $update();
+        return;
+      }
+      if (form.api_url.trim()) setApiUrl(form.api_url.trim());
+      loading  = true;
+      errorMsg = '';
+      $update();
+      try {
+        await authService.login(form.username, form.password);
+        $f7.emit('hapm:auth:changed');
+        $f7router.navigate('/dashboard', { clearPreviousHistory: true, reloadAll: true });
+      } catch (err) {
+        let msg = err.message || 'Login gagal. Periksa username dan password.';
+        try { const p = JSON.parse(msg); if (p?.message) msg = p.message; } catch (_) {}
+        errorMsg = msg;
+        $f7.toast.show({ text: msg, closeTimeout: 4000, position: 'center' });
+        $update();
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const onKeyUp = (e) => {
+      if (e.key === 'Enter') doLogin();
+    };
+
+    return $render;
+  };
+</script>

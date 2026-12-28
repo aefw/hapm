@@ -1,0 +1,324 @@
+<template>
+  <div class="page" data-name="users-list">
+
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link back">
+            <i class="material-icons">arrow_back</i>
+          </a>
+        </div>
+        <div class="title">HAPM Users</div>
+        <div class="right">
+          <a href="#" class="link icon-only" @click=${toggleSearch}>
+            <i class="material-icons">${showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          <a href="#" class="hapm-btn-primary hapm-navbar-btn"
+            @click=${(e) => { e.preventDefault(); openAdd(); }}>
+            <i class="material-icons">add</i>
+            <span class="hapm-nav-label">Tambah</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content infinite-scroll-content" @infinite=${onInfinite}>
+
+      ${showSearch ? $h`
+        <div class="hapm-searchbar-wrap">
+          <div class="hapm-searchbar-inner">
+            <i class="material-icons">search</i>
+            <input type="text" class="hapm-searchbar-input"
+              placeholder="Cari username, email, nama…"
+              value="${q}"
+              @input=${onSearch} />
+            ${q ? $h`
+              <a href="#" class="hapm-searchbar-clear"
+                @click=${(e) => { e.preventDefault(); clearSearch(); }}>
+                <i class="material-icons">close</i>
+              </a>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+      ${q && !loading ? $h`
+        <div class="hapm-search-info">${total} hasil untuk "${q}"</div>
+      ` : ''}
+
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : items.length === 0 ? $h`
+        <div class="hapm-empty">
+          <i class="material-icons">manage_accounts</i>
+          <div class="hapm-empty-title">${q ? 'Tidak ada hasil' : 'Belum ada user'}</div>
+        </div>
+      ` : $h`
+        <div class="hapm-table-wrap">
+          <table class="hapm-table">
+            <thead><tr>
+              <th>Username</th><th>Full Name</th><th>Email</th>
+              <th>Role</th><th>Status</th><th>Aksi</th>
+            </tr></thead>
+            <tbody>
+              ${items.map((u) => $h`
+                <tr>
+                  <td data-label="Username"><strong>${u.username}</strong></td>
+                  <td data-label="Full Name">${u.full_name || '-'}</td>
+                  <td data-label="Email" style="font-size:12px;">${u.email || '-'}</td>
+                  <td data-label="Role">
+                    <span class="hapm-badge hapm-badge-role-${u.role}">${ROLE_LABELS[u.role] || u.role}</span>
+                  </td>
+                  <td data-label="Status">
+                    ${u.locked ? $h`<span class="hapm-badge hapm-badge-failed">Terkunci</span>`
+                    : u.active ? $h`<span class="hapm-badge hapm-badge-success">Aktif</span>`
+                    : $h`<span class="hapm-badge hapm-badge-offline">Nonaktif</span>`}
+                  </td>
+                  <td>
+                    <div class="hapm-table-actions">
+                      <a href="#" class="hapm-btn-icon" title="Edit"
+                        @click=${(e) => { e.preventDefault(); openEdit(u); }}>
+                        <i class="material-icons">edit</i>
+                      </a>
+                      ${u.locked ? $h`
+                        <a href="#" class="hapm-btn-icon" title="Buka Kunci"
+                          @click=${(e) => { e.preventDefault(); unlockUser(u); }}>
+                          <i class="material-icons">lock_open</i>
+                        </a>
+                      ` : $h`
+                        <a href="#" class="hapm-btn-icon" title="Kunci"
+                          @click=${(e) => { e.preventDefault(); lockUser(u); }}>
+                          <i class="material-icons">lock</i>
+                        </a>
+                      `}
+                      <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                        @click=${(e) => { e.preventDefault(); deleteUser(u); }}>
+                        <i class="material-icons">delete</i>
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>
+        <div class="hapm-iscroll-indicator" style="${allLoaded ? 'display:none' : ''}"></div>
+      `}
+    </div>
+
+    <!-- ══ Sheet: HAPM User Form ══ -->
+    <div class="sheet-modal hapm-sheet-modal" id="sheet-hapm-user">
+      <div class="sheet-modal-inner">
+        <div class="hapm-sheet-content">
+          <div class="hapm-sheet-title">${form.id ? 'Edit' : 'Tambah'} HAPM User</div>
+          <div class="list no-hairlines-md" style="margin:0 0 4px;">
+            <ul>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Username <span style="color:#ef4444;">*</span></div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="username" value="${form.username}"
+                      @input=${(e) => { form.username = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">
+                    Password ${form.id ? '' : $h`<span style="color:#ef4444;">*</span>`}
+                  </div>
+                  <div class="item-input-wrap">
+                    <input type="password"
+                      placeholder="${form.id ? 'Kosong = tidak diubah' : 'Password baru'}"
+                      value="${form.password}"
+                      @input=${(e) => { form.password = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Full Name</div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="Nama lengkap" value="${form.full_name}"
+                      @input=${(e) => { form.full_name = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Email</div>
+                  <div class="item-input-wrap">
+                    <input type="email" placeholder="email@contoh.com" value="${form.email}"
+                      @input=${(e) => { form.email = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Role</div>
+                  <div class="item-input-wrap">
+                    <select name="hapm_user_role"
+                      @change=${(e) => { form.role = e.target.value; }}>
+                      <option value="viewer">Viewer</option>
+                      <option value="operator">Operator</option>
+                      <option value="admin">Admin</option>
+                      <option value="superadmin">Super Admin</option>
+                    </select>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div class="hapm-sheet-actions">
+            <button class="button hapm-btn-outline sheet-close">Batal</button>
+            <button class="button hapm-btn-primary" @click=${saveUser}>Simpan</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</template>
+<script>
+  import userService from '../../services/user.service.js';
+  import { getUser } from '../../utils/storage.js';
+
+  export default (props, { $on, $f7, $update }) => {
+    const ROLE_LABELS = {
+      superadmin: 'Super Admin',
+      admin     : 'Admin',
+      operator  : 'Operator',
+      viewer    : 'Viewer',
+    };
+
+    let loading    = false;
+    let items      = [];
+    let q          = '';
+    let start      = 0;
+    let total      = 0;
+    let allLoaded  = false;
+    let allow      = true;
+    let showSearch = false;
+    let searchTimer;
+
+    const loadData = async () => {
+      loading = true; items = []; start = 0; allLoaded = false; allow = true;
+      $update();
+      try {
+        const res    = await userService.getList({ q: q || undefined, start: 0, limit: 20 });
+        const it     = res.data?.items ?? [];
+        total        = res.data?.total  ?? 0;
+        items        = it;
+        start        = it.length;
+        allLoaded    = start >= total;
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const loadMore = async () => {
+      if (allLoaded || !allow || loading) return;
+      allow = false;
+      try {
+        const res = await userService.getList({ q: q || undefined, start, limit: 20 });
+        const it  = res.data?.items ?? [];
+        total     = res.data?.total  ?? 0;
+        items     = [...items, ...it];
+        start    += it.length;
+        allLoaded = start >= total;
+      } catch (_) {}
+      finally { allow = true; $update(); }
+    };
+
+    const onInfinite = () => { if (!allLoaded && allow && !loading) loadMore(); };
+
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      showSearch = !showSearch;
+      if (!showSearch && q) { q = ''; loadData(); }
+      else $update();
+    };
+
+    const onSearch = (e) => {
+      q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadData(), 400);
+    };
+
+    const clearSearch = () => { q = ''; loadData(); };
+
+    // ── Form ───────────────────────────────────────────────────
+    let form = { id: null, username: '', password: '', full_name: '', email: '', role: 'viewer' };
+
+    const openAdd = () => {
+      form = { id: null, username: '', password: '', full_name: '', email: '', role: 'viewer' };
+      $update();
+      $f7.sheet.open('#sheet-hapm-user');
+      requestAnimationFrame(() => {
+        const sel = document.querySelector('#sheet-hapm-user select[name="hapm_user_role"]');
+        if (sel) sel.value = 'viewer';
+      });
+    };
+
+    const openEdit = (u) => {
+      form = { id: u.id_users, username: u.username, password: '', full_name: u.full_name || '', email: u.email || '', role: u.role };
+      $update();
+      $f7.sheet.open('#sheet-hapm-user');
+      requestAnimationFrame(() => {
+        const sel = document.querySelector('#sheet-hapm-user select[name="hapm_user_role"]');
+        if (sel) sel.value = u.role;
+      });
+    };
+
+    const saveUser = async () => {
+      if (!form.username) { $f7.toast.show({ text: 'Username wajib diisi', closeTimeout: 2500 }); return; }
+      if (!form.id && !form.password) { $f7.toast.show({ text: 'Password wajib diisi', closeTimeout: 2500 }); return; }
+      try {
+        const payload = { username: form.username, full_name: form.full_name, email: form.email, role: form.role };
+        if (form.password) payload.password = form.password;
+        if (form.id) await userService.update(form.id, payload);
+        else          await userService.create(payload);
+        $f7.sheet.close('#sheet-hapm-user');
+        $f7.toast.show({ text: form.id ? 'User diupdate' : 'User dibuat', closeTimeout: 2000 });
+        await loadData();
+      } catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+    };
+
+    const lockUser = (u) => {
+      $f7.dialog.confirm(`Kunci akun ${u.username}?`, 'Konfirmasi', async () => {
+        try { await userService.lock(u.id_users); $f7.toast.show({ text: 'Akun dikunci', closeTimeout: 2000 }); await loadData(); }
+        catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+      });
+    };
+
+    const unlockUser = (u) => {
+      $f7.dialog.confirm(`Buka kunci ${u.username}?`, 'Konfirmasi', async () => {
+        try { await userService.unlock(u.id_users); $f7.toast.show({ text: 'Kunci dibuka', closeTimeout: 2000 }); await loadData(); }
+        catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+      });
+    };
+
+    const deleteUser = (u) => {
+      $f7.dialog.confirm(`Hapus user ${u.username}?`, 'Konfirmasi Hapus', async () => {
+        try { await userService.delete(u.id_users); $f7.toast.show({ text: 'User dihapus', closeTimeout: 2000 }); await loadData(); }
+        catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+      });
+    };
+
+    $on('pageAfterIn', () => {
+      const cur = getUser();
+      if (cur?.role !== 'superadmin') {
+        $f7.toast.show({ text: 'Akses ditolak', closeTimeout: 2000 });
+        return;
+      }
+      loading = false; items = []; q = ''; showSearch = false;
+      $update();
+      loadData();
+    });
+
+    return $render;
+  };
+</script>

@@ -1,0 +1,185 @@
+<template>
+  <div class="page" data-name="replications-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Replications</div>
+        <div class="right">
+          <a href="#" class="hapm-btn-primary hapm-navbar-btn"
+            @click=${(e) => { e.preventDefault(); openAdd(); }}>
+            <i class="material-icons">add</i>
+            <span class="hapm-nav-label">Tambah</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content">
+      ${loading ? $h`<div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>` : $h`
+        ${targets.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">sync</i>
+            <div class="hapm-empty-title">Belum ada replication target</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead>
+                <tr>
+                  <th>Source Node</th>
+                  <th>Target Node</th>
+                  <th>Sync</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${targets.map((t) => $h`
+                  <tr>
+                    <td data-label="Source">${nodeName(t.id_nodes_source)}</td>
+                    <td data-label="Target">${nodeName(t.id_nodes_target)}</td>
+                    <td data-label="Sync" class="hapm-td-sm">
+                      ${t.sync_frontends ? 'Frontends ' : ''}${t.sync_backends ? 'Backends ' : ''}${t.sync_ssl ? 'SSL' : ''}
+                    </td>
+                    <td data-label="Status">
+                      <span class="hapm-badge ${t.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}">
+                        ${t.enabled ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </td>
+                    <td>
+                      <div class="hapm-table-actions">
+                        <a href="#" class="hapm-btn-icon" title="Push Replikasi"
+                          @click=${(e) => { e.preventDefault(); pushReplication(t); }}>
+                          <i class="material-icons">send</i>
+                        </a>
+                        <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                          @click=${(e) => { e.preventDefault(); deleteTarget(t); }}>
+                          <i class="material-icons">delete</i>
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+      `}
+
+      <!-- Drift Status -->
+      <div class="hapm-card" style="margin-top:8px;">
+        <div class="hapm-list-header" style="padding:0 0 12px;">
+          <div class="hapm-list-title" style="font-size:15px;">Drift Detection</div>
+          <a href="#" class="link hapm-td-sm" @click=${checkDrift}>Cek Sekarang</a>
+        </div>
+        ${driftReports.length > 0 ? $h`
+          <div class="hapm-table-wrap" style="margin:0;">
+            <table class="hapm-table">
+              <thead><tr><th>Node</th><th>Drift</th><th>Diperiksa</th></tr></thead>
+              <tbody>
+                ${driftReports.map((r) => $h`
+                  <tr>
+                    <td>${nodeName(r.id_nodes)}</td>
+                    <td>
+                      <span class="hapm-badge ${r.drift_detected ? 'hapm-badge-failed' : 'hapm-badge-success'}">
+                        ${r.drift_detected ? 'Drift Terdeteksi' : 'Konsisten'}
+                      </span>
+                    </td>
+                    <td>${formatDate(r.checked_at)}</td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        ` : $h`
+          <div class="hapm-td-sm hapm-td-muted">Belum ada data drift. Klik "Cek Sekarang" untuk memulai.</div>
+        `}
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+  import replicationService from '../../services/replication.service.js';
+  import nodeService        from '../../services/node.service.js';
+  import { formatDate }     from '../../utils/format.js';
+
+  export default (props, { $on, $f7, $update }) => {
+    let loading     = false;
+    let targets     = [];
+    let nodes       = [];
+    let driftReports= [];
+
+    const nodeName = (id) => nodes.find(n => n.id_nodes == id)?.name || `Node #${id}`;
+
+    const loadData = async () => {
+      loading = true;
+      $update();
+      try {
+        const [rRes, nRes] = await Promise.all([
+          replicationService.getList(),
+          nodeService.getList({ limit: 500 }),
+        ]);
+        targets = rRes.datas ?? [];
+        nodes   = nRes.data?.items ?? [];
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const openAdd = () => {
+      $f7.dialog.alert('Form tambah replication target (implementasi popup)', 'Coming Soon');
+    };
+
+    const pushReplication = (t) => {
+      $f7.dialog.confirm('Push replikasi ke target ini?', 'Konfirmasi', async () => {
+        $f7.progressbar.show('multi');
+        try {
+          await replicationService.push(t.id_replication_targets);
+          $f7.toast.show({ text: 'Replikasi dimulai', closeTimeout: 2000 });
+        } catch (err) {
+          $f7.dialog.alert(err.message, 'Gagal');
+        } finally {
+          $f7.progressbar.hide();
+        }
+      });
+    };
+
+    const deleteTarget = (t) => {
+      $f7.dialog.confirm('Hapus replication target ini?', 'Konfirmasi Hapus', async () => {
+        try {
+          await replicationService.delete(t.id_replication_targets);
+          $f7.toast.show({ text: 'Target dihapus', closeTimeout: 2000 });
+          await loadData();
+        } catch (err) {
+          $f7.dialog.alert(err.message, 'Gagal');
+        }
+      });
+    };
+
+    const checkDrift = async (e) => {
+      if (e) e.preventDefault();
+      $f7.progressbar.show('multi');
+      try {
+        const res = await replicationService.getDrift();
+        driftReports = res.datas ?? [];
+        $update();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        $f7.progressbar.hide();
+      }
+    };
+
+    $on('pageAfterIn', () => { loadData(); });
+
+    return $render;
+  };
+</script>

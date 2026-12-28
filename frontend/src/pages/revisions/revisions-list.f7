@@ -1,0 +1,178 @@
+<template>
+  <div class="page" data-name="revisions-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Config Revisions</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <!-- Node selector -->
+      <div style="padding:16px 16px 8px;">
+        <div class="list no-hairlines-md" style="margin:0;">
+          <ul>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Pilih Node</div>
+                <div class="item-input-wrap">
+                  <select @change=${(e) => { selectedNode = e.target.value; if (selectedNode) loadRevisions(); }}>
+                    <option value="">-- Pilih Node --</option>
+                    ${nodes.map((n) => $h`
+                      <option value="${n.id_nodes}">${n.name}</option>
+                    `)}
+                  </select>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      ${loading ? $h`<div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>` : $h`
+        ${revisions.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">history</i>
+            <div class="hapm-empty-title">${selectedNode ? 'Belum ada revisi' : 'Pilih node terlebih dahulu'}</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead>
+                <tr>
+                  <th>Revisi #</th>
+                  <th>Komentar</th>
+                  <th>Deploy</th>
+                  <th>Dibuat Oleh</th>
+                  <th>Tanggal</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${revisions.map((r) => $h`
+                  <tr>
+                    <td data-label="Revisi">
+                      <strong style="font-family:monospace;">Rev #${r.revision_number}</strong>
+                    </td>
+                    <td data-label="Komentar">${r.comment || '-'}</td>
+                    <td data-label="Deploy">
+                      ${r.deployed ? $h`<i class="material-icons" style="color:#22c55e;">check_circle</i>` : $h`<i class="material-icons" style="color:#94a3b8;">radio_button_unchecked</i>`}
+                    </td>
+                    <td data-label="User">${r.id_users || '-'}</td>
+                    <td data-label="Tanggal">${formatDate(r.created)}</td>
+                    <td>
+                      <div style="display:flex; gap:4px;">
+                        <a href="#" class="hapm-btn-icon" title="Lihat Config"
+                          @click=${(e) => { e.preventDefault(); viewConfig(r); }}>
+                          <i class="material-icons">visibility</i>
+                        </a>
+                        <a href="#" class="hapm-btn-icon" title="Restore"
+                          @click=${(e) => { e.preventDefault(); restoreRevision(r); }}>
+                          <i class="material-icons">restore</i>
+                        </a>
+                      </div>
+                    </td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+      `}
+
+      <!-- Config viewer popup -->
+      <div class="popup" id="config-viewer-popup">
+        <div class="view">
+          <div class="page">
+            <div class="navbar">
+              <div class="navbar-bg"></div>
+              <div class="navbar-inner">
+                <div class="title">Config Rev #${viewingRev}</div>
+                <div class="right">
+                  <a class="link popup-close"><i class="material-icons">close</i></a>
+                </div>
+              </div>
+            </div>
+            <div class="page-content">
+              <pre style="padding:16px; font-size:12px; font-family:monospace; white-space:pre-wrap; background:#1e293b; color:#e2e8f0; border-radius:8px; margin:16px; line-height:1.5;">${configContent}</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+  import api            from '../../services/api.js';
+  import nodeService    from '../../services/node.service.js';
+  import { formatDate } from '../../utils/format.js';
+
+  export default (props, { $on, $f7, $update }) => {
+    let loading       = false;
+    let nodes         = [];
+    let revisions     = [];
+    let selectedNode  = '';
+    let viewingRev    = '';
+    let configContent = '';
+
+    const loadRevisions = async () => {
+      loading = true;
+      $update();
+      try {
+        const res = await api.get(`/revisions/${selectedNode}`);
+        revisions = res.datas ?? [];
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const viewConfig = async (r) => {
+      try {
+        const res = await api.get(`/revisions/${selectedNode}/${r.revision_number}`);
+        configContent = res.data?.config_content || '';
+        viewingRev    = r.revision_number;
+        $update();
+        $f7.popup.open('#config-viewer-popup');
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Error');
+      }
+    };
+
+    const restoreRevision = (r) => {
+      $f7.dialog.confirm(
+        `Restore ke revisi #${r.revision_number}? Config aktif akan digantikan.`,
+        'Konfirmasi Restore',
+        async () => {
+          $f7.progressbar.show('multi');
+          try {
+            await api.post(`/revisions/${selectedNode}/${r.revision_number}/restore`);
+            $f7.toast.show({ text: 'Revisi berhasil di-restore', closeTimeout: 2000 });
+            await loadRevisions();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          } finally {
+            $f7.progressbar.hide();
+          }
+        }
+      );
+    };
+
+    $on('pageAfterIn', async () => {
+      try {
+        const res = await nodeService.getList({ limit: 500 });
+        nodes = res.data?.items ?? [];
+        $update();
+      } catch (_) {}
+    });
+
+    return $render;
+  };
+</script>

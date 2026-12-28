@@ -13,7 +13,7 @@
 BINARY       := hapm
 CMD          := ./cmd/hapm
 BUILD_DIR    := ./bin
-FRONTEND_DIR := $(HOME)/framework7/Hapm
+FRONTEND_DIR := ../frontend
 WEB_DIST     := ./web/dist
 VERSION      := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 BUILD_TIME   := $(shell date -u '+%Y-%m-%dT%H:%M:%SZ')
@@ -53,9 +53,7 @@ help: ## Tampilkan semua perintah yang tersedia
 # ─── Frontend ────────────────────────────────────────────────────────────────
 build-frontend: ## Build frontend (config-publish) dan sync ke web/dist/
 	@echo "$(GREEN)Building frontend...$(NC)"
-	@cat $(HOME)/Dropbox/Framework7/Hapm/src/config-publish.js > $(FRONTEND_DIR)/src/config.js
-	@cp -rf $(HOME)/Dropbox/Framework7/Hapm/src/css $(FRONTEND_DIR)/src/
-	@cd $(FRONTEND_DIR) && npm run build
+	@cd $(FRONTEND_DIR) && npm install && cp -f src/config-publish.js src/config.js && npm run build
 	@mkdir -p $(WEB_DIST)
 	@rsync -av --delete $(FRONTEND_DIR)/www/ $(WEB_DIST)/
 	@echo "$(GREEN)✓ Frontend berhasil di-sync ke $(WEB_DIST)$(NC)"

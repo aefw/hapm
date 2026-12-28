@@ -1,0 +1,297 @@
+<template>
+  <div class="page" data-name="license">
+
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Lisensi HAPM</div>
+        <div class="right">
+          ${loading ? $h`
+            <span style="padding-right:16px; color:#94a3b8; font-size:13px;">Memuat…</span>
+          ` : $h`
+            <a href="#" class="link icon-only" @click=${(e) => { e.preventDefault(); loadStatus(); }} title="Refresh">
+              <i class="material-icons">refresh</i>
+            </a>
+          `}
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:24px;height:24px;"></span></div>
+      ` : $h`
+
+        <!-- Status utama -->
+        <div style="margin:12px 16px 0;">${statusCard()}</div>
+
+        <!-- Detail lisensi -->
+        ${sn && sn.has_file && sn.is_valid && !sn.is_expired ? $h`
+          <div class="card hapm-card" style="margin:12px 16px 0;">
+            <div class="card-header" style="font-size:13px; font-weight:600; color:#94a3b8; letter-spacing:.05em;">DETAIL LISENSI</div>
+            <div class="card-content card-content-padding" style="padding:0;">
+              ${infoRow('Instansi',      infoVal('institute'))}
+              ${infoRow('Modul HAPM',    sn.has_module ? 'Tersedia' : 'Tidak tersedia', sn.has_module ? '#4ade80' : '#f87171')}
+              ${infoRow('Status',        sn.is_expired ? 'Expired' : 'Aktif', sn.is_expired ? '#f87171' : '#4ade80')}
+              ${infoVal('expire')  ? infoRow('Berlaku Hingga', infoVal('expire')) : $h``}
+              ${infoVal('serial')  ? infoRow('Serial', infoVal('serial'), '#94a3b8', true) : $h``}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Fitur -->
+        ${sn ? $h`
+          <div class="card hapm-card" style="margin:12px 16px 0;">
+            <div class="card-header" style="font-size:13px; font-weight:600; color:#94a3b8; letter-spacing:.05em;">FITUR</div>
+            <div class="card-content card-content-padding" style="padding:0;">
+              ${featureRow('Custom Error Pages',         isPremium())}
+              ${featureRow('Web Application Firewall',   isPremium())}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Aktivasi / Reaktivasi — superadmin only -->
+        ${isSuperAdmin ? $h`
+          <div class="card hapm-card" style="margin:12px 16px 0;">
+            <div class="card-header" style="font-size:13px; font-weight:600; color:#94a3b8; letter-spacing:.05em;">
+              ${isPremium() ? 'REAKTIVASI LISENSI' : 'AKTIVASI LISENSI'}
+            </div>
+            <div class="card-content card-content-padding">
+              <p style="font-size:13px; color:#64748b; margin:0 0 12px; line-height:1.6;">
+                ${isPremium()
+                  ? 'Masukkan kode aktivasi baru untuk mengganti lisensi yang sedang aktif.'
+                  : $h`Masukkan kode aktivasi yang diperoleh dari <span style="color:#3b82f6;">indonetsoft.com</span>. Lisensi akan diunduh dan diverifikasi dari server.`}
+              </p>
+              <button class="button button-fill" style="height:40px; border-radius:8px; background:#3b82f6;"
+                @click=${doActivate}>
+                ${isPremium() ? 'Ganti Lisensi' : 'Aktifkan Lisensi'}
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- Tombol hapus lisensi — tersembunyi, muncul via Ctrl+A+E / Cmd+A+E -->
+        ${isSuperAdmin && showRemoveBtn ? $h`
+          <div style="margin:12px 16px 0; padding:12px 14px; background:rgba(239,68,68,.06); border:1px dashed rgba(239,68,68,.3); border-radius:10px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div style="font-size:12px; color:#64748b; line-height:1.5;">
+              <i class="material-icons" style="font-size:13px; vertical-align:middle; color:#ef4444;">warning</i>
+              Menghapus lisensi akan menonaktifkan semua fitur dan tidak bisa dibatalkan.
+            </div>
+            <button class="button button-outline" style="height:36px; border-radius:8px; border-color:#ef4444; color:#ef4444; padding:0 14px; flex-shrink:0; font-size:13px;"
+              @click=${doRemove}>
+              Hapus Lisensi
+            </button>
+          </div>
+        ` : ''}
+
+        <div style="height:16px;"></div>
+      `}
+
+    </div>
+
+  </div>
+</template>
+
+<script>
+  import { snStatus, snActivate, snRemove } from '../../services/sn.service.js';
+  import { getUser } from '../../utils/storage.js';
+
+  export default (props, { $f7, $on, $update, $h }) => {
+
+    let loading       = true;
+    let sn            = null;
+    let showRemoveBtn = false;
+
+    const user         = getUser() || {};
+    const isSuperAdmin = user.role === 'superadmin';
+
+    const isPremium = () => !!(sn && sn.has_file && sn.is_valid && !sn.is_expired && sn.has_module);
+
+    // ── Helpers render ──
+
+    const infoVal = (key) => (sn && sn.info && sn.info[key]) ? String(sn.info[key]) : '';
+
+    const infoRow = (label, value, color, mono) => $h`
+      <div style="display:flex; align-items:center; padding:10px 16px; border-bottom:1px solid var(--hapm-border,#334155);">
+        <span style="font-size:12px; color:#64748b; min-width:130px; flex-shrink:0;">${label}</span>
+        <span style="font-size:13px; color:${color || '#cbd5e1'}; ${mono ? 'font-family:monospace;' : ''} word-break:break-all;">${value || '—'}</span>
+      </div>
+    `;
+
+    const featureRow = (label, active) => $h`
+      <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 16px; border-bottom:1px solid var(--hapm-border,#334155);">
+        <span style="font-size:13px;">${label}</span>
+        <span class="hapm-badge ${active ? 'hapm-badge-success' : 'hapm-badge-offline'}" style="flex-shrink:0;">
+          ${active ? 'Aktif' : 'Terkunci'}
+        </span>
+      </div>
+    `;
+
+    const statusCard = () => {
+      if (!sn) return $h``;
+
+      if (!sn.has_file) return $h`
+        <div style="padding:20px 16px; background:rgba(100,116,139,.08); border:1px solid rgba(100,116,139,.2); border-radius:12px; display:flex; align-items:flex-start; gap:14px;">
+          <i class="material-icons" style="color:#64748b; font-size:28px; flex-shrink:0; margin-top:2px;">badge</i>
+          <div>
+            <div style="font-size:15px; font-weight:600; color:#94a3b8;">Belum Ada Lisensi</div>
+            <div style="font-size:13px; color:#64748b; margin-top:4px; line-height:1.5;">File lisensi tidak ditemukan. Masukkan kode aktivasi untuk mengaktifkan fitur HAPM.</div>
+          </div>
+        </div>
+      `;
+
+      if (!sn.is_valid) return $h`
+        <div style="padding:20px 16px; background:rgba(239,68,68,.07); border:1px solid rgba(239,68,68,.2); border-radius:12px; display:flex; align-items:flex-start; gap:14px;">
+          <i class="material-icons" style="color:#ef4444; font-size:28px; flex-shrink:0; margin-top:2px;">gpp_bad</i>
+          <div>
+            <div style="font-size:15px; font-weight:600; color:#fca5a5;">Lisensi Tidak Valid</div>
+            <div style="font-size:13px; color:#64748b; margin-top:4px; line-height:1.5;">File lisensi ada tetapi gagal verifikasi integritas. Lakukan aktivasi ulang dengan kode yang valid.</div>
+          </div>
+        </div>
+      `;
+
+      if (sn.is_expired) return $h`
+        <div style="padding:20px 16px; background:rgba(239,68,68,.07); border:1px solid rgba(239,68,68,.2); border-radius:12px; display:flex; align-items:flex-start; gap:14px;">
+          <i class="material-icons" style="color:#ef4444; font-size:28px; flex-shrink:0; margin-top:2px;">timer_off</i>
+          <div>
+            <div style="font-size:15px; font-weight:600; color:#fca5a5;">Lisensi Expired</div>
+            <div style="font-size:13px; color:#64748b; margin-top:4px; line-height:1.5;">Masa berlaku lisensi telah habis. Perbarui lisensi melalui indonetsoft.com kemudian aktifkan kembali.</div>
+          </div>
+        </div>
+      `;
+
+      if (!sn.has_module) return $h`
+        <div style="padding:20px 16px; background:rgba(245,158,11,.07); border:1px solid rgba(245,158,11,.2); border-radius:12px; display:flex; align-items:flex-start; gap:14px;">
+          <i class="material-icons" style="color:#f59e0b; font-size:28px; flex-shrink:0; margin-top:2px;">extension_off</i>
+          <div>
+            <div style="font-size:15px; font-weight:600; color:#fcd34d;">Modul HAPM Tidak Ada</div>
+            <div style="font-size:13px; color:#64748b; margin-top:4px; line-height:1.5;">Lisensi valid tetapi tidak mencakup modul HAPM. Hubungi indonetsoft.com untuk menambahkan entitlement.</div>
+          </div>
+        </div>
+      `;
+
+      return $h`
+        <div style="padding:20px 16px; background:rgba(34,197,94,.07); border:1px solid rgba(34,197,94,.2); border-radius:12px; display:flex; align-items:flex-start; gap:14px;">
+          <i class="material-icons" style="color:#22c55e; font-size:28px; flex-shrink:0; margin-top:2px;">verified</i>
+          <div>
+            <div style="font-size:15px; font-weight:600; color:#4ade80;">Lisensi Aktif</div>
+            <div style="font-size:13px; color:#64748b; margin-top:4px; line-height:1.5;">
+              ${infoVal('institute') ? `${infoVal('institute')} — ` : ''}HAPM berlisensi dan semua fitur tersedia.
+            </div>
+          </div>
+        </div>
+      `;
+    };
+
+    // ── Load status ──
+
+    const loadStatus = async () => {
+      loading = true;
+      $update();
+      try {
+        const res = await snStatus();
+        sn = res.data || null;
+      } catch (e) {
+        $f7.toast.show({ text: 'Gagal memuat status lisensi', closeTimeout: 2500 });
+        sn = null;
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    // ── Aktivasi via prompt ──
+
+    const doActivate = () => {
+      $f7.dialog.prompt(
+        isPremium()
+          ? 'Masukkan kode aktivasi baru untuk mengganti lisensi yang sedang aktif.'
+          : 'Masukkan kode aktivasi lisensi HAPM yang diperoleh dari indonetsoft.',
+        isPremium() ? 'Ganti Lisensi' : 'Aktivasi Lisensi',
+        async (code) => {
+          if (!code || !code.trim()) return;
+          $f7.dialog.preloader('Memverifikasi lisensi…');
+          try {
+            const res = await snActivate(code.trim());
+            $f7.dialog.close();
+            const d = res.data || {};
+            sn = d;
+            $update();
+            const institute = d.info && d.info.institute ? d.info.institute : '';
+            $f7.toast.show({
+              text: institute ? `${institute} — lisensi berhasil diaktifkan` : 'Lisensi berhasil diaktifkan',
+              closeTimeout: 3000,
+            });
+          } catch (e) {
+            $f7.dialog.close();
+            const msg = (e.response && e.response.data && e.response.data.message) || e.message || 'Aktivasi gagal';
+            $f7.dialog.alert(msg, 'Aktivasi Gagal');
+          }
+        }
+      );
+    };
+
+    // ── Hapus lisensi ──
+
+    const doRemove = () => {
+      $f7.dialog.confirm(
+        'Hapus lisensi? Semua fitur premium akan dinonaktifkan. Tindakan ini tidak bisa dibatalkan.',
+        'Hapus Lisensi',
+        async () => {
+          $f7.dialog.preloader('Menghapus lisensi…');
+          try {
+            await snRemove();
+            $f7.dialog.close();
+            sn = { has_file: false };
+            showRemoveBtn = false;
+            $update();
+            $f7.toast.show({ text: 'Lisensi berhasil dihapus', closeTimeout: 2500 });
+          } catch (e) {
+            $f7.dialog.close();
+            const msg = (e.response && e.response.data && e.response.data.message) || e.message || 'Gagal menghapus lisensi';
+            $f7.dialog.alert(msg, 'Error');
+          }
+        }
+      );
+    };
+
+    // ── Keyboard shortcut Ctrl+A+E / Cmd+A+E ──
+
+    const heldKeys = new Set();
+
+    const onKeyDown = (e) => {
+      heldKeys.add(e.code);
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && heldKeys.has('KeyA') && heldKeys.has('KeyE')) {
+        e.preventDefault();
+        showRemoveBtn = !showRemoveBtn;
+        $update();
+      }
+    };
+
+    const onKeyUp = (e) => {
+      heldKeys.delete(e.code);
+    };
+
+    $on('pageAfterIn', () => {
+      loadStatus();
+      document.addEventListener('keydown', onKeyDown);
+      document.addEventListener('keyup', onKeyUp);
+    });
+
+    $on('pageBeforeOut', () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('keyup', onKeyUp);
+      heldKeys.clear();
+      showRemoveBtn = false;
+    });
+
+    return $render;
+  };
+</script>

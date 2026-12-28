@@ -17,7 +17,7 @@ services:
     image: ghcr.io/aefw/hapm:latest
     # Untuk developer yang ingin build dari source, uncomment blok build berikut:
     # build:
-    #   context: .
+    #   context: ./backend
     #   dockerfile: Dockerfile
     container_name: hapm
     restart: unless-stopped
@@ -105,7 +105,7 @@ services:
     image: ghcr.io/aefw/hapm-acme:latest
     # Untuk developer yang ingin build dari source, uncomment blok build berikut:
     # build:
-    #   context: .
+    #   context: ./backend
     #   dockerfile: Dockerfile.acme
     container_name: hapm-acme
     restart: unless-stopped

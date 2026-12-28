@@ -1,0 +1,524 @@
+<template>
+  <div class="page" data-name="backends-form">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a class="link back"><i class="material-icons">arrow_back</i></a>
+        </div>
+        <div class="title">${editId ? 'Edit' : 'Tambah'} Backend Pool</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      <!-- ══ INFORMASI POOL ════════════════════════════════════════════ -->
+      <div class="block-title">Informasi Pool</div>
+      <div class="hapm-form-section">
+        <div class="list no-hairlines-md">
+          <ul>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Nama Pool <span style="color:red;">*</span></div>
+                <div class="item-input-wrap">
+                  <input type="text" placeholder="contoh: web-pool" value="${form.name}"
+                    @input=${(e) => { form.name = e.target.value; }} />
+                </div>
+              </div>
+            </li>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Algoritma</div>
+                <div class="item-input-wrap">
+                  <select name="algorithm" @change=${(e) => { form.algorithm = e.target.value; }}>
+                    <option value="roundrobin">Round Robin</option>
+                    <option value="leastconn">Least Connections</option>
+                    <option value="source">Source IP Hash</option>
+                  </select>
+                </div>
+              </div>
+            </li>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Timeout Connect (ms)</div>
+                <div class="item-input-wrap">
+                  <input type="number" value="${form.timeout_connect}"
+                    @input=${(e) => { form.timeout_connect = parseInt(e.target.value) || 5000; }} />
+                </div>
+              </div>
+            </li>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Timeout Server (ms)</div>
+                <div class="item-input-wrap">
+                  <input type="number" value="${form.timeout_server}"
+                    @input=${(e) => { form.timeout_server = parseInt(e.target.value) || 50000; }} />
+                </div>
+              </div>
+            </li>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Deskripsi</div>
+                <div class="item-input-wrap">
+                  <textarea rows="2" @input=${(e) => { form.description = e.target.value; }}>${form.description}</textarea>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- ══ KONEKSI BACKEND ═══════════════════════════════════════════ -->
+      <div class="block-title">Koneksi Backend</div>
+
+      <!-- Protocol Selector -->
+      <div class="hapm-form-section" style="padding: 12px 16px;">
+        <div style="font-size:12px; color:#64748b; margin-bottom:8px;">Protocol Backend</div>
+        <div class="hapm-segmented">
+          <a href="#" class="hapm-seg-btn ${form.protocol === 'http' ? 'active' : ''}"
+            @click=${(e) => { e.preventDefault(); setProtocol('http'); }}>
+            <i class="material-icons" style="font-size:13px; vertical-align:-2px; margin-right:3px;">http</i>HTTP
+          </a>
+          <a href="#" class="hapm-seg-btn ${form.protocol === 'https' ? 'active' : ''}"
+            @click=${(e) => { e.preventDefault(); setProtocol('https'); }}>
+            <i class="material-icons" style="font-size:13px; vertical-align:-2px; margin-right:3px;">lock</i>HTTPS
+          </a>
+          <a href="#" class="hapm-seg-btn ${form.protocol === 'tcp' ? 'active' : ''}"
+            @click=${(e) => { e.preventDefault(); setProtocol('tcp'); }}>
+            <i class="material-icons" style="font-size:13px; vertical-align:-2px; margin-right:3px;">settings_ethernet</i>TCP
+          </a>
+        </div>
+        <div class="hapm-field-hint" style="margin-top:6px;">${PROTO_HINTS[form.protocol]}</div>
+      </div>
+
+      <!-- SSL Mode (hanya muncul jika protocol = https) -->
+      ${form.protocol === 'https' ? $h`
+        <div class="hapm-form-section" style="padding: 12px 16px;">
+          <div style="font-size:12px; color:#64748b; margin-bottom:8px;">Validasi Sertifikat</div>
+          <div class="hapm-segmented">
+            <a href="#" class="hapm-seg-btn ${form.ssl_mode === 'trusted' ? 'active' : ''}"
+              @click=${(e) => { e.preventDefault(); setSslMode('trusted'); }}>
+              <i class="material-icons" style="font-size:13px; vertical-align:-2px; margin-right:3px;">verified</i>Trusted CA
+            </a>
+            <a href="#" class="hapm-seg-btn ${form.ssl_mode === 'self_signed' ? 'active' : ''}"
+              @click=${(e) => { e.preventDefault(); setSslMode('self_signed'); }}>
+              <i class="material-icons" style="font-size:13px; vertical-align:-2px; margin-right:3px;">gpp_maybe</i>Self Signed
+            </a>
+          </div>
+          <div class="hapm-field-hint" style="margin-top:6px;">
+            ${form.ssl_mode === 'self_signed'
+              ? 'Sertifikat internal / panel hosting. HAProxy menggunakan ssl verify none.'
+              : 'Sertifikat dari CA publik (Let\'s Encrypt, DigiCert, dll.). HAProxy menggunakan ssl verify required.'}
+          </div>
+
+          ${form.ssl_mode === 'self_signed' ? $h`
+            <div class="hapm-warn-banner">
+              <i class="material-icons">info_outline</i>
+              <span>Self Signed — HAProxy tidak memverifikasi sertifikat backend (ssl verify none).</span>
+            </div>
+          ` : ''}
+        </div>
+      ` : ''}
+
+      <!-- Forward Headers (tersembunyi jika TCP) -->
+      ${form.protocol !== 'tcp' ? $h`
+        <div class="hapm-form-section">
+          <div class="list no-hairlines-md">
+            <ul>
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">
+                      Kirim Header Asli Client
+                      <div class="item-footer">
+                        X-Forwarded-For, X-Forwarded-Proto, X-Forwarded-Port.
+                        Aktifkan agar backend tahu protokol dan IP asli client.
+                      </div>
+                    </div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="forward_headers"
+                          ${form.forward_headers ? 'checked' : ''}
+                          @change=${(e) => { form.forward_headers = e.target.checked; }} />
+                        <span class="toggle-icon"></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- ══ HEALTH CHECK ══════════════════════════════════════════════ -->
+      <div class="block-title">Health Check</div>
+      <div class="hapm-form-section">
+        <div class="list no-hairlines-md">
+          <ul>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Tipe</div>
+                <div class="item-input-wrap">
+                  <select name="health_check_type"
+                    @change=${(e) => { form.health_check_type = e.target.value; $update(); }}>
+                    <option value="none">Nonaktif</option>
+                    <option value="TCP">TCP — Generic TCP / MQTT</option>
+                    <option value="HTTP">HTTP — Web App / REST API</option>
+                    <option value="HTTPS">HTTPS — HTTPS Website</option>
+                    <option value="SSH">SSH — SSH Cluster</option>
+                    <option value="MYSQL">MySQL / MariaDB</option>
+                    <option value="POSTGRESQL">PostgreSQL</option>
+                    <option value="REDIS">Redis / KeyDB</option>
+                    <option value="CUSTOM">Custom — HAProxy Directives</option>
+                  </select>
+                </div>
+              </div>
+            </li>
+
+            ${(form.health_check_type === 'HTTP' || form.health_check_type === 'HTTPS') ? $h`
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Path</div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="/" value="${form.health_check_config.path}"
+                      @input=${(e) => { form.health_check_config.path = e.target.value; }} />
+                  </div>
+                  <div class="item-footer">Endpoint yang dicek HAProxy, default /</div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Expected Status</div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="200-399" value="${form.health_check_config.expect}"
+                      @input=${(e) => { form.health_check_config.expect = e.target.value; }} />
+                  </div>
+                  <div class="item-footer">HTTP status code yang dianggap sehat, default 200-399</div>
+                </div>
+              </li>
+            ` : ''}
+
+            ${(form.health_check_type === 'MYSQL' || form.health_check_type === 'POSTGRESQL') ? $h`
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Monitoring User <span style="color:red;">*</span></div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="haproxy" value="${form.health_check_config.user}"
+                      @input=${(e) => { form.health_check_config.user = e.target.value; }} />
+                  </div>
+                  <div class="item-footer">
+                    ${form.health_check_type === 'MYSQL'
+                      ? "SQL: CREATE USER 'haproxy'@'%' IDENTIFIED BY '';"
+                      : "SQL: CREATE USER haproxy WITH PASSWORD '';"}
+                  </div>
+                </div>
+              </li>
+            ` : ''}
+
+            ${form.health_check_type === 'CUSTOM' ? $h`
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Custom Directives <span style="color:red;">*</span></div>
+                  <div class="item-input-wrap">
+                    <textarea rows="6" placeholder=${"Contoh HTTP dengan Host header (HAProxy 3.x):\noption httpchk\nhttp-check send meth GET uri / ver HTTP/1.1 hdr Host example.com\nhttp-check expect status 200-399\n\nContoh TCP (SMTP):\noption tcp-check\ntcp-check send QUIT\\r\\n\ntcp-check expect string +OK"}
+                      @input=${(e) => { form.health_check_config.custom = e.target.value; }}>${form.health_check_config.custom}</textarea>
+                  </div>
+                </div>
+              </li>
+            ` : ''}
+          </ul>
+        </div>
+      </div>
+
+      <!-- ══ BACKEND SERVERS ═══════════════════════════════════════════ -->
+      <div class="block-title" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>Backend Servers</span>
+        <a href="#" class="hapm-btn-outline" style="font-size:12px; padding:5px 10px;"
+          @click=${(e) => { e.preventDefault(); addServer(); }}>
+          <i class="material-icons" style="font-size:14px;">add</i> Tambah Server
+        </a>
+      </div>
+
+      <div class="hapm-form-section">
+        ${servers.length === 0 ? $h`
+          <div class="hapm-empty" style="padding:24px;">
+            <i class="material-icons">dns</i>
+            <div class="hapm-empty-title">Belum ada server</div>
+            <div class="hapm-empty-sub">Klik "Tambah Server" untuk menambahkan backend server</div>
+          </div>
+        ` : $h`
+          <div style="padding: 4px 0;">
+            ${servers.map((srv, idx) => $h`
+              <div class="hapm-srv-card">
+
+                <!-- Header kartu -->
+                <div class="hapm-srv-header">
+                  <span class="hapm-srv-title">
+                    <i class="material-icons" style="font-size:14px; color: ${srv.enabled ? '#22c55e' : '#94a3b8'};">
+                      ${srv.enabled ? 'radio_button_checked' : 'radio_button_unchecked'}
+                    </i>
+                    Server ${idx + 1}
+                    ${srv.backup ? $h`<span class="hapm-badge hapm-badge-backup">Backup</span>` : ''}
+                  </span>
+                  <a href="#" class="hapm-btn-icon danger" style="width:28px; height:28px;"
+                    @click=${(e) => { e.preventDefault(); removeServer(idx); }}>
+                    <i class="material-icons" style="font-size:16px;">close</i>
+                  </a>
+                </div>
+
+                <!-- Baris: Nama + IP -->
+                <div class="hapm-srv-row">
+                  <div class="hapm-srv-field" style="flex:1.2;">
+                    <div class="hapm-srv-label">Nama</div>
+                    <input type="text" class="hapm-srv-input" placeholder="web1"
+                      value="${srv.name}"
+                      @input=${(e) => { servers[idx].name = e.target.value; }} />
+                  </div>
+                  <div class="hapm-srv-field" style="flex:1.5;">
+                    <div class="hapm-srv-label">IP Address</div>
+                    <input type="text" class="hapm-srv-input" placeholder="10.0.0.1"
+                      value="${srv.ip_address}"
+                      @input=${(e) => { servers[idx].ip_address = e.target.value; }} />
+                  </div>
+                </div>
+
+                <!-- Baris: Port + Weight -->
+                <div class="hapm-srv-row">
+                  <div class="hapm-srv-field" style="flex:1;">
+                    <div class="hapm-srv-label">Port</div>
+                    <input type="number" class="hapm-srv-input" placeholder="${defaultPort}"
+                      value="${srv.port}"
+                      @input=${(e) => { servers[idx].port = parseInt(e.target.value) || defaultPort; }} />
+                  </div>
+                  <div class="hapm-srv-field" style="flex:1;">
+                    <div class="hapm-srv-label">Weight</div>
+                    <input type="number" class="hapm-srv-input" min="1" max="256" placeholder="1"
+                      value="${srv.weight}"
+                      @input=${(e) => { servers[idx].weight = parseInt(e.target.value) || 1; }} />
+                  </div>
+                </div>
+
+                <!-- Baris: Toggle Backup + Aktif -->
+                <div class="hapm-srv-toggles">
+                  <div class="hapm-srv-toggle-item">
+                    <span class="hapm-srv-toggle-label">Backup Server</span>
+                    <label class="toggle toggle-init">
+                      <input type="checkbox" ${srv.backup ? 'checked' : ''}
+                        @change=${(e) => { servers[idx].backup = e.target.checked; $update(); requestAnimationFrame(syncToggles); }} />
+                      <span class="toggle-icon"></span>
+                    </label>
+                  </div>
+                  <div class="hapm-srv-toggle-item">
+                    <span class="hapm-srv-toggle-label">Aktif</span>
+                    <label class="toggle toggle-init">
+                      <input type="checkbox" ${srv.enabled !== false ? 'checked' : ''}
+                        @change=${(e) => { servers[idx].enabled = e.target.checked; $update(); requestAnimationFrame(syncToggles); }} />
+                      <span class="toggle-icon"></span>
+                    </label>
+                  </div>
+                </div>
+
+              </div>
+            `)}
+          </div>
+        `}
+      </div>
+
+      <!-- ══ SIMPAN ══════════════════════════════════════════════════════ -->
+      <div style="padding: 16px;">
+        <button class="button button-fill hapm-btn-primary" style="width:100%; height:44px; border-radius:8px;"
+          @click=${doSave} ${loading ? 'disabled' : ''}>
+          ${loading ? $h`<span class="preloader preloader-white" style="width:18px; height:18px;"></span>` : $h`
+            <i class="material-icons" style="font-size:18px;">save</i> Simpan
+          `}
+        </button>
+      </div>
+
+    </div>
+  </div>
+</template>
+<script>
+  import backendService from '../../services/backend.service.js';
+
+  export default (props, { $on, $f7, $f7router, $f7route, $update }) => {
+    const editId = props.id || $f7route?.query?.id || null;
+    let loading  = false;
+
+    let form = {
+      name               : '',
+      description        : '',
+      algorithm          : 'roundrobin',
+      timeout_connect    : 5000,
+      timeout_server     : 50000,
+      protocol           : 'http',
+      ssl_mode           : 'none',
+      forward_headers    : true,
+      health_check_type  : 'HTTP',
+      health_check_config: { path: '/', expect: '200-399', user: '', custom: '' },
+    };
+    let servers = [];
+
+    // ── Protocol hint texts ───────────────────────────────────────
+    const PROTO_HINTS = {
+      http : 'HAProxy berkomunikasi ke backend via HTTP biasa (tanpa enkripsi).',
+      https: 'HAProxy berkomunikasi ke backend via HTTPS. Pilih mode verifikasi sertifikat di bawah.',
+      tcp  : 'Mode TCP murni — tidak ada HTTP processing. Cocok untuk database, SSH, MQTT, dll.',
+    };
+
+    // ── Default port berdasarkan protocol ────────────────────────
+    const defaultPort = form.protocol === 'https' ? 443 : 80;
+
+    // ── Protocol selector ─────────────────────────────────────────
+    const setProtocol = (proto) => {
+      form.protocol = proto;
+      if (proto !== 'https') {
+        form.ssl_mode = 'none';
+      } else if (form.ssl_mode === 'none') {
+        form.ssl_mode = 'self_signed'; // default saat pertama pilih HTTPS
+      }
+      $update();
+    };
+
+    const setSslMode = (mode) => {
+      form.ssl_mode = mode;
+      $update();
+    };
+
+    // ── Server management ─────────────────────────────────────────
+    const addServer = () => {
+      const port = form.protocol === 'https' ? 443 : 80;
+      servers.push({ name: '', ip_address: '', port, weight: 1, backup: false, enabled: true });
+      $update();
+      requestAnimationFrame(syncToggles);
+    };
+
+    const removeServer = (idx) => {
+      servers.splice(idx, 1);
+      $update();
+      requestAnimationFrame(syncToggles);
+    };
+
+    // ── Validasi ──────────────────────────────────────────────────
+    const validate = () => {
+      if (!form.name.trim()) {
+        $f7.toast.show({ text: 'Nama pool wajib diisi', closeTimeout: 3000 });
+        return false;
+      }
+      if (form.protocol === 'https' && (form.ssl_mode === 'none' || !form.ssl_mode)) {
+        $f7.toast.show({ text: 'Pilih mode verifikasi SSL untuk backend HTTPS', closeTimeout: 3000 });
+        return false;
+      }
+      if ((form.health_check_type === 'MYSQL' || form.health_check_type === 'POSTGRESQL') && !form.health_check_config.user) {
+        $f7.toast.show({ text: 'Monitoring user wajib diisi untuk health check database', closeTimeout: 3000 });
+        return false;
+      }
+      if (form.health_check_type === 'CUSTOM' && !form.health_check_config.custom) {
+        $f7.toast.show({ text: 'Custom directives wajib diisi', closeTimeout: 3000 });
+        return false;
+      }
+      for (let i = 0; i < servers.length; i++) {
+        const s = servers[i];
+        if (!s.name.trim() || !s.ip_address.trim()) {
+          $f7.toast.show({ text: `Server ${i + 1}: nama dan IP wajib diisi`, closeTimeout: 3000 });
+          return false;
+        }
+        if (!s.port || s.port < 1 || s.port > 65535) {
+          $f7.toast.show({ text: `Server ${i + 1}: port tidak valid`, closeTimeout: 3000 });
+          return false;
+        }
+      }
+      return true;
+    };
+
+    // ── Simpan ────────────────────────────────────────────────────
+    const doSave = async () => {
+      if (!validate()) return;
+      loading = true;
+      $update();
+      try {
+        const payload = {
+          ...form,
+          forward_headers: form.forward_headers,
+          servers: servers.filter(s => s.name && s.ip_address),
+        };
+        if (editId) {
+          await backendService.update(editId, payload);
+        } else {
+          await backendService.create(payload);
+        }
+        $f7.toast.show({ text: 'Backend pool tersimpan', closeTimeout: 2000 });
+        $f7router.back();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    // ── Sync <select> setelah render (F7 tidak reaktif untuk <select>) ──
+    const syncSelects = () => {
+      const page = document.querySelector('.page-current[data-name="backends-form"]');
+      if (!page) return;
+      const algSel = page.querySelector('select[name="algorithm"]');
+      if (algSel) algSel.value = form.algorithm;
+      const hcSel = page.querySelector('select[name="health_check_type"]');
+      if (hcSel) hcSel.value = form.health_check_type;
+    };
+
+    // ── Sync toggle state setelah $update() ──────────────────────
+    // F7 Toggle instance menjaga state-nya sendiri dan tidak re-read
+    // dari atribut `checked` setelah render ulang. Kita set .checked
+    // property langsung ke elemen input agar visual sinkron dengan data.
+    const syncToggles = () => {
+      const page = document.querySelector('.page-current[data-name="backends-form"]');
+      if (!page) return;
+      const fwdChk = page.querySelector('input[name="forward_headers"]');
+      if (fwdChk) fwdChk.checked = !!form.forward_headers;
+      page.querySelectorAll('.hapm-srv-card').forEach((card, i) => {
+        if (!servers[i]) return;
+        const chks = card.querySelectorAll('input[type="checkbox"]');
+        if (chks[0]) chks[0].checked = !!servers[i].backup;
+        if (chks[1]) chks[1].checked = servers[i].enabled !== false;
+      });
+    };
+
+    // ── Load data saat edit ───────────────────────────────────────
+    $on('pageAfterIn', async () => {
+      if (editId) {
+        try {
+          const res  = await backendService.getOne(editId);
+          const pool = res.data || res;
+          const { health_check_config: hcc, servers: srvs, ...poolRest } = pool;
+
+          Object.assign(form, poolRest);
+
+          // health_check_config: type field ada di dalam objek
+          const { type: hcTypeFromApi, ...hccFields } = hcc || {};
+          form.health_check_type   = hcTypeFromApi || (form.health_check ? 'HTTP' : 'none');
+          form.health_check_config = { path: '/', expect: '200-399', user: '', custom: '', ...hccFields };
+
+          // backward compat: forward_headers mungkin tidak ada di pool lama
+          if (typeof form.forward_headers === 'undefined') form.forward_headers = true;
+
+          servers = (srvs || []).map(s => ({
+            name      : s.name        || '',
+            ip_address: s.ip_address  || '',
+            port      : s.port        || (form.protocol === 'https' ? 443 : 80),
+            weight    : s.weight      || 1,
+            backup    : !!s.backup,
+            enabled   : s.enabled !== false,
+          }));
+
+          $update();
+          requestAnimationFrame(() => { syncSelects(); syncToggles(); });
+        } catch (err) {
+          $f7.dialog.alert(err.message, 'Error');
+        }
+      }
+    });
+
+    return $render;
+  };
+</script>

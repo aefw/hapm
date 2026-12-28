@@ -1,0 +1,54 @@
+/*
+:root {
+    --f7-theme-color: #0e7bff;
+    --f7-theme-color-rgb: 33, 150, 243;
+
+    --f7-link-color: var(--f7-theme-color);
+    --f7-tabbar-link-active-color: var(--f7-theme-color);
+
+    --f7-toolbar-bg-color: #f5f5f5;
+    --f7-toolbar-text-color: #757575;
+
+    --f7-card-bg-color: #ffffff;
+    --f7-card-header-color: var(--f7-theme-color);
+    --f7-card-footer-color: #757575;
+
+    --f7-navbar-bg-color: #ffffff;
+    --f7-navbar-text-color: #333333;
+    --f7-navbar-border-color: rgba(0, 0, 0, 0.1);
+}
+
+:root {
+    --f7-navbar-large-title-height: 150px;
+}
+/* */
+
+.data-table tfoot th:not(.sortable-cell-active),
+.data-table tfoot td:not(.sortable-cell-active) {
+    color: var(--f7-table-head-text-color);
+}
+.data-table.uk-table th,
+.data-table.uk-table td,
+.data-table .uk-table th,
+.data-table .uk-table td {
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.uk-badge-CASH {
+    background-color: #4caf50;
+    color: white;
+}
+.uk-badge-QRIS,
+.uk-badge-QRISS {
+    background-color: #2196f3;
+    color: white;
+}
+.uk-badge-DEBIT {
+    background-color: #ff9800;
+    color: white;
+}
+.uk-badge-CREDIT {
+    background-color: #f44336;
+    color: white;
+}

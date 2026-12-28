@@ -1,0 +1,294 @@
+<template>
+  <div class="page" data-name="ssl-create">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a class="link back"><i class="material-icons">arrow_back</i></a>
+        </div>
+        <div class="title">Buat Certificate Let's Encrypt</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      <div class="hapm-form-section">
+        <div class="list no-hairlines-md">
+          <ul>
+
+            <!-- Nama -->
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Nama <span style="color:#ef4444;">*</span></div>
+                <div class="item-input-wrap">
+                  <input type="text" placeholder="contoh: wildcard-example-com"
+                    value="${form.name}"
+                    @input=${(e) => { form.name = e.target.value; }} />
+                  <span class="input-clear-button"></span>
+                </div>
+              </div>
+            </li>
+
+            <!-- Challenge Type -->
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Metode Verifikasi <span style="color:#ef4444;">*</span></div>
+                <div class="item-input-wrap">
+                  <select name="challenge"
+                    @change=${(e) => {
+                      form.challenge = e.target.value;
+                      if (form.challenge !== 'dns01') {
+                        form.zone = '';
+                        form.dns_provider = '';
+                      } else {
+                        form.dns_provider = 'cloudflare';
+                      }
+                      $update();
+                    }}>
+                    <option value="dns01">DNS-01 (Cloudflare) — mendukung wildcard</option>
+                    <option value="http01">HTTP-01 — verifikasi via web</option>
+                  </select>
+                </div>
+              </div>
+            </li>
+
+            <!-- Info DNS-01 -->
+            ${form.challenge === 'dns01' ? $h`
+              <li>
+                <div style="padding:8px 16px 4px;font-size:12px;color:#64748b;line-height:1.5;">
+                  <i class="material-icons" style="font-size:14px;vertical-align:middle;color:#3b82f6;">info</i>
+                  DNS-01 membutuhkan Cloudflare API Token. Pastikan sudah dikonfigurasi di
+                  <a href="/settings" style="color:#3b82f6;">Settings</a>.
+                  Mendukung wildcard (<code>*.example.com</code>).
+                </div>
+              </li>
+            ` : $h`
+              <li>
+                <div style="padding:8px 16px 4px;font-size:12px;color:#64748b;line-height:1.5;">
+                  <i class="material-icons" style="font-size:14px;vertical-align:middle;color:#f59e0b;">info</i>
+                  HTTP-01 membutuhkan domain dapat diakses publik dari internet di port 80.
+                  HAProxy node harus meneruskan <code>/.well-known/acme-challenge/*</code> ke HAPM.
+                </div>
+              </li>
+            `}
+
+            <!-- Domains -->
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">
+                  Domain
+                  <span style="font-size:10px;font-weight:400;color:#94a3b8;display:block;margin-top:2px;">
+                    Satu per baris. Wildcard: *.example.com (DNS-01 only)
+                  </span>
+                </div>
+                <div class="item-input-wrap">
+                  <textarea rows="4"
+                    placeholder=${'example.com\n*.example.com'}
+                    @input=${(e) => { form.domainsRaw = e.target.value; }}>${form.domainsRaw}</textarea>
+                </div>
+              </div>
+            </li>
+
+            <!-- Zone — hanya untuk DNS-01 -->
+            ${form.challenge === 'dns01' ? $h`
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">
+                    Cloudflare Zone
+                    <span style="font-size:10px;font-weight:400;color:#94a3b8;display:block;margin-top:2px;">
+                      Nama zone di Cloudflare (contoh: example.com)
+                    </span>
+                  </div>
+                  <div class="item-input-wrap">
+                    ${zones.length > 0 ? $h`
+                      <select name="zone"
+                        @change=${(e) => { form.zone = e.target.value; }}>
+                        <option value="">-- Pilih Zone --</option>
+                        ${zones.map((z) => $h`
+                          <option value="${z.name}">${z.name}</option>
+                        `)}
+                      </select>
+                    ` : $h`
+                      <input type="text" placeholder="example.com"
+                        value="${form.zone}"
+                        @input=${(e) => { form.zone = e.target.value; }} />
+                    `}
+                    ${zonesLoading ? $h`<span class="preloader" style="width:16px;height:16px;margin-top:4px;"></span>` : ''}
+                  </div>
+                </div>
+              </li>
+            ` : ''}
+
+            <!-- Renew Before -->
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Perpanjang sebelum (hari)</div>
+                <div class="item-input-wrap">
+                  <input type="number" min="7" max="60" value="${form.renew_before}"
+                    @input=${(e) => { form.renew_before = parseInt(e.target.value) || 30; }} />
+                </div>
+              </div>
+            </li>
+
+            <!-- Auto Renew -->
+            <li>
+              <div class="item-content">
+                <div class="item-inner">
+                  <div class="item-title">
+                    Auto Renew
+                    <div style="font-size:11px;color:#94a3b8;font-weight:400;">Perpanjang otomatis sebelum expired</div>
+                  </div>
+                  <div class="item-after">
+                    <label class="toggle toggle-init">
+                      <input type="checkbox" name="auto_renew"
+                        ${form.auto_renew ? 'checked' : ''}
+                        @change=${(e) => { form.auto_renew = e.target.checked; }} />
+                      <span class="toggle-icon"></span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </li>
+
+          </ul>
+        </div>
+      </div>
+
+      <!-- Error banner -->
+      ${saveError ? $h`
+        <div style="margin:0 16px 8px;padding:10px 12px;border-radius:8px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);font-size:13px;color:#dc2626;">
+          <i class="material-icons" style="font-size:16px;vertical-align:middle;margin-right:4px;">error</i>
+          ${saveError}
+        </div>
+      ` : ''}
+
+      <div style="padding:8px 16px 32px;">
+        <button class="button button-fill hapm-btn-primary"
+          style="width:100%;height:44px;border-radius:8px;"
+          @click=${doSave}
+          ${saving ? 'disabled' : ''}>
+          ${saving ? $h`<span class="preloader preloader-white" style="width:18px;height:18px;margin-right:8px;"></span>` : $h`
+            <i class="material-icons" style="font-size:18px;margin-right:6px;">play_circle</i>
+          `}
+          ${saving ? 'Memproses…' : 'Buat & Issue Certificate'}
+        </button>
+        <div style="font-size:11px;color:#94a3b8;text-align:center;margin-top:8px;">
+          Certificate akan dibuat dan proses ACME dimulai otomatis.
+        </div>
+      </div>
+
+    </div>
+  </div>
+</template>
+<script>
+  import certificateService from '../../services/certificate.service.js';
+  import settingsService    from '../../services/settings.service.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    let saving      = false;
+    let saveError   = '';
+    let zonesLoading = false;
+    let zones       = [];
+
+    let form = {
+      name        : '',
+      challenge   : 'dns01',
+      domainsRaw  : '',
+      zone        : '',
+      dns_provider: 'cloudflare',
+      renew_before: 30,
+      auto_renew  : true,
+    };
+
+    // Auto-load zones dari Cloudflare jika tersedia
+    const loadZones = async () => {
+      zonesLoading = true;
+      $update();
+      try {
+        const res = await settingsService.getZones();
+        zones = res.data || [];
+      } catch (_) {
+        zones = [];
+      } finally {
+        zonesLoading = false;
+        $update();
+      }
+    };
+
+    const parseDomains = () => {
+      return form.domainsRaw
+        .split(/[\n,;]+/)
+        .map(d => d.trim())
+        .filter(Boolean);
+    };
+
+    const validate = () => {
+      if (!form.name.trim())     return 'Nama wajib diisi';
+      const domains = parseDomains();
+      if (domains.length === 0)  return 'Minimal satu domain harus diisi';
+      const hasWildcard = domains.some(d => d.startsWith('*.'));
+      if (hasWildcard && form.challenge !== 'dns01') {
+        return 'Wildcard domain (*.example.com) hanya didukung dengan metode DNS-01';
+      }
+      if (form.challenge === 'dns01' && !form.zone.trim()) {
+        return 'Zone Cloudflare wajib diisi untuk DNS-01';
+      }
+      return null;
+    };
+
+    const doSave = async () => {
+      saveError = '';
+      const err = validate();
+      if (err) { saveError = err; $update(); return; }
+
+      saving = true;
+      $update();
+
+      const domains = parseDomains();
+      const payload = {
+        name          : form.name.trim(),
+        provider      : 'letsencrypt',
+        challenge     : form.challenge,
+        domains       : domains,
+        primary_domain: domains[0],
+        san           : domains.slice(1),
+        zone          : form.zone.trim(),
+        dns_provider  : form.challenge === 'dns01' ? 'cloudflare' : '',
+        renew_before  : form.renew_before,
+        auto_renew    : form.auto_renew,
+      };
+
+      try {
+        // Buat cert entry
+        const createRes = await certificateService.create(payload);
+        const certUUID  = createRes.data?.uuid;
+
+        if (!certUUID) throw new Error('UUID certificate tidak diterima dari server');
+
+        // Langsung issue
+        await certificateService.issue(certUUID);
+
+        $f7.toast.show({ text: 'Certificate dibuat & penerbitan dimulai!', closeTimeout: 3000 });
+        $f7router.back();
+      } catch (e) {
+        saveError = e.message || 'Gagal membuat certificate';
+      } finally {
+        saving = false;
+        $update();
+      }
+    };
+
+    const syncChallengeSel = () => {
+      const sel = document.querySelector('.page-current[data-name="ssl-create"] select[name="challenge"]');
+      if (sel) sel.value = form.challenge;
+    };
+
+    $on('pageAfterIn', () => {
+      // Load zones jika challenge DNS-01 (default)
+      if (form.challenge === 'dns01') loadZones();
+      requestAnimationFrame(syncChallengeSel);
+    });
+
+    return $render;
+  };
+</script>

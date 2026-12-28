@@ -1,0 +1,229 @@
+<template>
+  <div class="page" data-name="tcp-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">TCP Services</div>
+        <div class="right">
+          <a href="#" class="link icon-only" title="Cari" @click=${toggleSearch}>
+            <i class="material-icons">${showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          <a href="/tcp/form" class="hapm-btn-primary hapm-navbar-btn">
+            <i class="material-icons">add</i>
+            <span class="hapm-nav-label">Tambah</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content infinite-scroll-content" @infinite=${onInfinite}>
+
+      <!-- Info box -->
+      <div style="padding:12px 16px 0;">
+        <div class="uk-alert uk-border-rounded" style="background:rgba(59,130,246,0.07); border:1px solid rgba(59,130,246,0.18); margin:0;">
+          <p class="uk-margin-remove" style="font-size:12px; color:#475569;">
+            <i class="material-icons" style="font-size:14px; vertical-align:middle; color:#3b82f6;">info</i>
+            TCP Services mengelola port-based routing menggunakan HAProxy <code style="font-size:11px;">listen</code> block —
+            cocok untuk database, SSH cluster, MQTT, Redis, dan layanan non-HTTP lainnya.
+          </p>
+        </div>
+      </div>
+
+      ${showSearch ? $h`
+        <div class="hapm-searchbar-wrap" style="margin-top:8px;">
+          <div class="hapm-searchbar-inner">
+            <i class="material-icons">search</i>
+            <input type="text" class="hapm-searchbar-input" placeholder="Cari nama atau deskripsi…" value="${q}" @input=${onSearch} />
+            ${q ? $h`
+              <a href="#" class="hapm-searchbar-clear" @click=${(e) => { e.preventDefault(); clearSearch(); }}>
+                <i class="material-icons">close</i>
+              </a>
+            ` : ''}
+          </div>
+        </div>
+      ` : ''}
+
+      ${q && !loading ? $h`
+        <div class="hapm-search-info">${total} hasil untuk "${q}"</div>
+      ` : ''}
+
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : services.length === 0 ? $h`
+        <div class="hapm-empty">
+          <i class="material-icons">swap_horiz</i>
+          <div class="hapm-empty-title">${q ? 'Tidak ada hasil' : 'Belum ada TCP Service'}</div>
+          ${!q ? $h`<div class="hapm-empty-sub"><a href="/tcp/form" class="link">Tambah Service Pertama</a></div>` : ''}
+        </div>
+      ` : $h`
+        <div class="hapm-table-wrap" style="margin-top:12px;">
+          <table class="hapm-table">
+            <thead>
+              <tr>
+                <th>Nama Service</th>
+                <th>Tipe</th>
+                <th>Port</th>
+                <th>Backend Pool</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${services.map((svc) => $h`
+                <tr>
+                  <td data-label="Nama">
+                    <div class="hapm-cell-name">${svc.name}</div>
+                    <div class="hapm-cell-sub">${svc.description || ''}</div>
+                  </td>
+                  <td data-label="Tipe">
+                    <span class="hapm-badge hapm-badge-svctype-${(svc.service_type || '').toLowerCase()}">
+                      ${svc.service_type || '-'}
+                    </span>
+                  </td>
+                  <td data-label="Port">
+                    <span class="hapm-code">:${svc.listen_port}</span>
+                  </td>
+                  <td data-label="Backend Pool">
+                    ${poolName(svc.id_backend_pools)}
+                  </td>
+                  <td data-label="Status">
+                    <span class="hapm-badge ${svc.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}">
+                      ${svc.enabled ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                  </td>
+                  <td>
+                    <div class="hapm-table-actions">
+                      <a href="#" class="hapm-btn-icon" title="Edit"
+                        @click=${(e) => { e.preventDefault(); openEdit(svc); }}>
+                        <i class="material-icons">edit</i>
+                      </a>
+                      <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                        @click=${(e) => { e.preventDefault(); deleteService(svc); }}>
+                        <i class="material-icons">delete</i>
+                      </a>
+                    </div>
+                  </td>
+                </tr>
+              `)}
+            </tbody>
+          </table>
+        </div>
+        <div class="hapm-iscroll-indicator" style="${allLoaded ? 'display:none' : ''}"></div>
+      `}
+    </div>
+  </div>
+</template>
+<script>
+  import tcpService     from '../../services/tcp.service.js';
+  import backendService from '../../services/backend.service.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    let loading       = false;
+    let services      = [];
+    let pools         = [];
+    let q             = '';
+    let start         = 0;
+    const limit       = 20;
+    let total         = 0;
+    let allLoaded     = false;
+    let allowInfinite = true;
+    let showSearch    = false;
+    let searchTimer   = null;
+
+    const poolName = (id) => pools.find(p => p.id_backend_pools == id)?.name || `Pool #${id}`;
+
+    const loadPools = async () => {
+      try {
+        const res = await backendService.getList({ limit: 500 });
+        pools = res.data?.items ?? [];
+      } catch (_) {}
+    };
+
+    const loadData = async () => {
+      loading = true; services = []; start = 0; allLoaded = false; allowInfinite = true;
+      $update();
+      try {
+        const res   = await tcpService.getList({ q: q || undefined, start: 0, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        services = items;
+        start    = items.length;
+        allLoaded = start >= total;
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const loadMore = async () => {
+      if (allLoaded || !allowInfinite || loading) return;
+      allowInfinite = false;
+      try {
+        const res   = await tcpService.getList({ q: q || undefined, start, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        services = [...services, ...items];
+        start   += items.length;
+        allLoaded = start >= total;
+      } catch (_) {}
+      finally {
+        allowInfinite = true;
+        $update();
+      }
+    };
+
+    const onInfinite = () => {
+      if (loading || allLoaded || !allowInfinite) return;
+      loadMore();
+    };
+
+    const onSearch = (e) => {
+      q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadData(), 400);
+    };
+
+    const clearSearch = () => { q = ''; loadData(); };
+
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      showSearch = !showSearch;
+      if (!showSearch && q) { q = ''; loadData(); }
+      else $update();
+    };
+
+    const openEdit = (svc) => {
+      $f7router.navigate(`/tcp/form?id=${svc.id_services}`);
+    };
+
+    const deleteService = (svc) => {
+      $f7.dialog.confirm(
+        `Hapus service <strong>${svc.name}</strong> (port ${svc.listen_port})?`,
+        'Konfirmasi Hapus',
+        async () => {
+          try {
+            await tcpService.delete(svc.id_services);
+            $f7.toast.show({ text: 'Service dihapus', closeTimeout: 2000 });
+            await loadData();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          }
+        }
+      );
+    };
+
+    $on('pageAfterIn', () => {
+      loadPools();
+      loadData();
+    });
+
+    return $render;
+  };
+</script>

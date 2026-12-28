@@ -1,0 +1,502 @@
+<template>
+  <div class="page" data-name="settings">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Settings</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+
+      <!-- Profile -->
+      <div class="block-title" style="margin-top:16px;">Profil Akun</div>
+      <div class="hapm-form-section">
+        <div class="list no-hairlines-md">
+          <ul>
+            <li class="item-content">
+              <div class="item-media">
+                <i class="material-icons" style="font-size:36px; color:#64748b;">account_circle</i>
+              </div>
+              <div class="item-inner">
+                <div class="item-title">${user.username || '-'}</div>
+                <div class="item-after">
+                  <span class="hapm-badge hapm-badge-${user.role || 'viewer'} hapm-role-badge">
+                    ${user.role || '-'}
+                  </span>
+                </div>
+              </div>
+            </li>
+            <li class="item-content">
+              <div class="item-inner">
+                <div class="item-title">Email</div>
+                <div class="item-after">${user.email || '-'}</div>
+              </div>
+            </li>
+            <li class="item-content">
+              <div class="item-inner">
+                <div class="item-title">Full Name</div>
+                <div class="item-after">${user.full_name || '-'}</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Change Password -->
+      <div class="block-title">Ganti Password</div>
+      <div class="hapm-form-section">
+        <div class="list no-hairlines-md">
+          <ul>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Password Lama</div>
+                <div class="item-input-wrap">
+                  <input type="password" placeholder="••••••••" @input=${(e) => { pwForm.old_password = e.target.value; }} />
+                </div>
+              </div>
+            </li>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Password Baru</div>
+                <div class="item-input-wrap">
+                  <input type="password" placeholder="Min. 8 karakter" @input=${(e) => { pwForm.new_password = e.target.value; }} />
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+      <div style="padding: 0 16px 16px;">
+        <button class="button button-fill hapm-btn-primary" style="height:40px; border-radius:8px;"
+          @click=${changePassword}>
+          <i class="material-icons" style="font-size:18px;">lock_reset</i> Ganti Password
+        </button>
+      </div>
+
+      <!-- HAPM Users (superadmin only) -->
+      ${isSuperAdmin ? $h`
+        <div class="block-title">Manajemen Sistem</div>
+        <div class="hapm-form-section">
+          <div class="list no-hairlines-md">
+            <ul>
+              <li>
+                <a href="/users" class="item-link item-content">
+                  <div class="item-media">
+                    <i class="material-icons" style="color:#3b82f6;">manage_accounts</i>
+                  </div>
+                  <div class="item-inner">
+                    <div class="item-title">HAPM Users</div>
+                    <div class="item-after">
+                      <i class="material-icons" style="font-size:18px;color:#94a3b8;">chevron_right</i>
+                    </div>
+                  </div>
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- Certificate Settings (Admin+) -->
+      ${isAdmin ? $h`
+        <div class="block-title">Certificate Settings (CMC)</div>
+
+        <!-- ACME Email -->
+        <div class="hapm-form-section">
+          <div class="list no-hairlines-md">
+            <ul>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">
+                    ACME Email
+                    <div style="font-size:10px;color:#94a3b8;font-weight:400;">Digunakan untuk akun Let's Encrypt</div>
+                  </div>
+                  <div class="item-input-wrap">
+                    <input type="email" placeholder="admin@example.com"
+                      value="${acmeForm.email}"
+                      @input=${(e) => { acmeForm.email = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">
+                      ACME Staging
+                      <div style="font-size:11px;color:#94a3b8;font-weight:400;">Gunakan Let's Encrypt staging server (untuk testing)</div>
+                    </div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="acme_staging"
+                          ${acmeForm.staging ? 'checked' : ''}
+                          @change=${(e) => { acmeForm.staging = e.target.checked; }} />
+                        <span class="toggle-icon"></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div style="padding:0 16px 16px;">
+          <button class="button button-fill hapm-btn-primary"
+            style="height:38px;border-radius:8px;"
+            @click=${saveACME}
+            ${acmeSaving ? 'disabled' : ''}>
+            ${acmeSaving ? $h`<span class="preloader preloader-white" style="width:16px;height:16px;margin-right:6px;"></span>` : $h`
+              <i class="material-icons" style="font-size:16px;margin-right:4px;">save</i>
+            `}
+            Simpan ACME Settings
+          </button>
+        </div>
+
+        <!-- CMC Challenge Address -->
+        <div class="block-title" style="margin-top:0;">HTTP-01 Challenge</div>
+        <div class="hapm-form-section">
+          <div class="list no-hairlines-md">
+            <ul>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">
+                    CMC Challenge Address
+                    <div style="font-size:10px;color:#94a3b8;font-weight:400;">
+                      Alamat HAPM (IP:PORT) yang dapat diakses HAProxy node untuk validasi HTTP-01 ACME challenge.
+                      HAProxy akan meneruskan request <code>/.well-known/acme-challenge/</code> ke alamat ini.
+                    </div>
+                  </div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="203.0.113.10:8282"
+                      value="${cmcForm.challenge_addr}"
+                      @input=${(e) => { cmcForm.challenge_addr = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+        <div style="padding:0 16px 16px;">
+          <button class="button button-fill hapm-btn-primary"
+            style="height:38px;border-radius:8px;"
+            @click=${saveCMC}
+            ${cmcSaving ? 'disabled' : ''}>
+            ${cmcSaving ? $h`<span class="preloader preloader-white" style="width:16px;height:16px;margin-right:6px;"></span>` : $h`
+              <i class="material-icons" style="font-size:16px;margin-right:4px;">save</i>
+            `}
+            Simpan Challenge Address
+          </button>
+        </div>
+
+        <!-- Cloudflare API Token (SuperAdmin only) -->
+        ${isSuperAdmin ? $h`
+          <div class="block-title" style="margin-top:0;">Cloudflare DNS <a href="https://dash.cloudflare.com/profile/api-tokens" class="external"><span uk-icon="icon: link"></span></a></div>
+          <div class="hapm-form-section">
+            <div class="list no-hairlines-md">
+              <ul>
+                <li class="item-content item-input">
+                  <div class="item-inner">
+                    <div class="item-title item-label">
+                      Cloudflare API Token
+                      <div style="font-size:10px;color:#94a3b8;font-weight:400;">Token dienkripsi sebelum disimpan. Tidak ditampilkan kembali.</div>
+                    </div>
+                    <div class="item-input-wrap">
+                      <input type="password" placeholder="cf_xxxxxxxxxxxxxxxxxxxxxx"
+                        value="${cfToken}"
+                        @input=${(e) => { cfToken = e.target.value; }} />
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+          </div>
+          <div style="padding:0 16px 8px;display:flex;gap:8px;">
+            <button class="button hapm-btn-primary"
+              style="height:38px;border-radius:8px;flex:1;"
+              @click=${saveCFToken}
+              ${cfSaving ? 'disabled' : ''}>
+              ${cfSaving ? $h`<span class="preloader preloader-white" style="width:16px;height:16px;margin-right:4px;"></span>` : ''}
+              Simpan Token
+            </button>
+            <button class="button hapm-btn-outline"
+              style="height:38px;border-radius:8px;flex:1;"
+              @click=${testCF}
+              ${cfTesting ? 'disabled' : ''}>
+              ${cfTesting ? $h`<span class="preloader" style="width:14px;height:14px;margin-right:4px;"></span>` : $h`
+                <i class="material-icons" style="font-size:15px;margin-right:4px;">wifi_tethering</i>
+              `}
+              Test Koneksi
+            </button>
+          </div>
+
+          <!-- Test Result -->
+          ${cfTestResult ? $h`
+            <div style="margin:4px 16px 12px;padding:8px 12px;border-radius:8px;font-size:13px;
+              background:${cfTestResult.success ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)'};
+              border:1px solid ${cfTestResult.success ? 'rgba(34,197,94,0.2)' : 'rgba(239,68,68,0.2)'};
+              color:${cfTestResult.success ? '#16a34a' : '#dc2626'};">
+              <i class="material-icons" style="font-size:15px;vertical-align:middle;margin-right:4px;">
+                ${cfTestResult.success ? 'check_circle' : 'error'}
+              </i>
+              ${cfTestResult.message}
+            </div>
+          ` : ''}
+
+          <!-- Zones -->
+          <div style="padding:0 16px 16px;">
+            <button class="button hapm-btn-outline"
+              style="height:36px;border-radius:8px;width:100%;"
+              @click=${loadZones}
+              ${zonesLoading ? 'disabled' : ''}>
+              ${zonesLoading ? $h`<span class="preloader" style="width:14px;height:14px;margin-right:4px;"></span>` : $h`
+                <i class="material-icons" style="font-size:15px;margin-right:4px;">dns</i>
+              `}
+              Tampilkan Cloudflare Zones
+            </button>
+          </div>
+
+          ${zones.length > 0 ? $h`
+            <div style="margin:0 16px 16px;">
+              <div style="font-size:12px;color:#64748b;margin-bottom:6px;">
+                ${zones.length} zone ditemukan:
+              </div>
+              <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                ${zones.map(z => $h`
+                  <span class="hapm-badge hapm-badge-hc-none" style="font-family:monospace;">
+                    ${z.name}
+                    <span style="margin-left:4px;color:#94a3b8;">(${z.status})</span>
+                  </span>
+                `)}
+              </div>
+            </div>
+          ` : ''}
+        ` : ''}
+      ` : ''}
+
+      <!-- App Info -->
+      <div class="block-title">Informasi Aplikasi</div>
+      <div class="hapm-form-section">
+        <div class="list no-hairlines-md">
+          <ul>
+            <li class="item-content">
+              <div class="item-inner">
+                <div class="item-title">Versi</div>
+                <div class="item-after">${appVersion}</div>
+              </div>
+            </li>
+            <li class="item-content">
+              <div class="item-inner">
+                <div class="item-title">Backend API</div>
+                <div class="item-after" style="font-size:12px; font-family:monospace;">/api/v1</div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Logout -->
+      <div style="padding: 16px;">
+        <button class="button button-fill" style="background:#ef4444; color:#fff; height:44px; border-radius:8px;"
+          @click=${doLogout}>
+          <i class="material-icons" style="font-size:18px;">logout</i> Keluar
+        </button>
+      </div>
+    </div>
+  </div>
+</template>
+<script>
+  import authService     from '../../services/auth.service.js';
+  import settingsService from '../../services/settings.service.js';
+  import { getUser }     from '../../utils/storage.js';
+  import config          from '../../config.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    const appVersion = config.app_version || '—';
+    let user         = getUser() || {};
+    let isSuperAdmin = user.role === 'superadmin';
+    let isAdmin      = ['superadmin', 'admin'].includes(user.role);
+    let pwForm       = { old_password: '', new_password: '' };
+
+    // ACME
+    let acmeForm   = { email: '', staging: false };
+    let acmeSaving = false;
+
+    // CMC
+    let cmcForm   = { challenge_addr: '' };
+    let cmcSaving = false;
+
+    // Cloudflare
+    let cfToken      = '';
+    let cfSaving     = false;
+    let cfTesting    = false;
+    let cfTestResult = null;
+    let zones        = [];
+    let zonesLoading = false;
+
+    // ── Load ACME settings ────────────────────────────────────
+    const loadACME = async () => {
+      if (!isAdmin) return;
+      try {
+        const res = await settingsService.getACME();
+        acmeForm.email   = res.data?.email   || '';
+        acmeForm.staging = !!res.data?.staging;
+        $update();
+        // sync toggle
+        requestAnimationFrame(() => {
+          const el = document.querySelector('.page-current[data-name="settings"] input[name="acme_staging"]');
+          if (el) el.checked = acmeForm.staging;
+        });
+      } catch (_) {}
+    };
+
+    // ── Load CMC settings ─────────────────────────────────────
+    const loadCMC = async () => {
+      if (!isAdmin) return;
+      try {
+        const res = await settingsService.getCMC();
+        cmcForm.challenge_addr = res.data?.challenge_addr || '';
+        if (!cmcForm.challenge_addr) {
+          // auto-detect dari URL API saat ini: ambil host:port
+          try {
+            const u = new URL(config.api_url || window.location.origin);
+            cmcForm.challenge_addr = u.hostname + ':' + (u.port || '8282');
+          } catch (_) {}
+        }
+        $update();
+      } catch (_) {}
+    };
+
+    // ── Save CMC ──────────────────────────────────────────────
+    const saveCMC = async () => {
+      cmcSaving = true;
+      $update();
+      try {
+        await settingsService.setCMC(cmcForm.challenge_addr);
+        $f7.toast.show({ text: 'CMC Challenge Address disimpan', closeTimeout: 2000 });
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        cmcSaving = false;
+        $update();
+      }
+    };
+
+    // ── Save ACME ─────────────────────────────────────────────
+    const saveACME = async () => {
+      acmeSaving = true;
+      $update();
+      try {
+        await settingsService.setACME(acmeForm.email || undefined, acmeForm.staging);
+        $f7.toast.show({ text: 'ACME settings disimpan', closeTimeout: 2000 });
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        acmeSaving = false;
+        $update();
+      }
+    };
+
+    // ── Save Cloudflare Token ─────────────────────────────────
+    const saveCFToken = async () => {
+      if (!cfToken.trim()) {
+        $f7.toast.show({ text: 'Token tidak boleh kosong', closeTimeout: 2500 });
+        return;
+      }
+      cfSaving = true;
+      $update();
+      try {
+        await settingsService.setCloudflareToken(cfToken.trim());
+        cfToken = '';
+        $f7.toast.show({ text: 'Cloudflare API Token disimpan', closeTimeout: 2000 });
+        $update();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal Simpan Token');
+      } finally {
+        cfSaving = false;
+        $update();
+      }
+    };
+
+    // ── Test Cloudflare ───────────────────────────────────────
+    const testCF = async () => {
+      cfTesting = true;
+      cfTestResult = null;
+      $update();
+      try {
+        const res = await settingsService.testCloudflare();
+        cfTestResult = { success: res.data?.success ?? true, message: res.message || 'Koneksi berhasil' };
+      } catch (err) {
+        cfTestResult = { success: false, message: err.message };
+      } finally {
+        cfTesting = false;
+        $update();
+      }
+    };
+
+    // ── Load Zones ────────────────────────────────────────────
+    const loadZones = async () => {
+      zonesLoading = true;
+      zones = [];
+      $update();
+      try {
+        const res = await settingsService.getZones(cfToken.trim() || undefined);
+        zones = res.data || [];
+        if (zones.length === 0) $f7.toast.show({ text: 'Tidak ada zone ditemukan', closeTimeout: 2500 });
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal Load Zones');
+      } finally {
+        zonesLoading = false;
+        $update();
+      }
+    };
+
+    // ── Change Password ───────────────────────────────────────
+    const changePassword = async () => {
+      if (!pwForm.old_password || !pwForm.new_password) {
+        $f7.toast.show({ text: 'Semua field wajib diisi', closeTimeout: 3000 });
+        return;
+      }
+      if (pwForm.new_password.length < 8) {
+        $f7.toast.show({ text: 'Password baru minimal 8 karakter', closeTimeout: 3000 });
+        return;
+      }
+      $f7.progressbar.show('multi');
+      try {
+        await authService.changePassword(pwForm.old_password, pwForm.new_password);
+        $f7.toast.show({ text: 'Password berhasil diganti', closeTimeout: 2000 });
+        pwForm = { old_password: '', new_password: '' };
+        $update();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        $f7.progressbar.hide();
+      }
+    };
+
+    const doLogout = () => {
+      $f7.dialog.confirm('Keluar dari aplikasi?', 'Konfirmasi', async () => {
+        try { await authService.logout(); } catch (_) {}
+        $f7.emit('hapm:auth:changed');
+        $f7router.navigate('/login', { clearPreviousHistory: true, reloadAll: true });
+      });
+    };
+
+    $on('pageAfterIn', () => {
+      user         = getUser() || {};
+      isSuperAdmin = user.role === 'superadmin';
+      isAdmin      = ['superadmin', 'admin'].includes(user.role);
+      cfTestResult = null;
+      zones        = [];
+      $update();
+      loadACME();
+      loadCMC();
+    });
+
+    return $render;
+  };
+</script>

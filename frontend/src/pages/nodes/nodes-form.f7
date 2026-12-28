@@ -1,0 +1,554 @@
+<template>
+  <div class="page" data-name="nodes-form">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a class="link back"><i class="material-icons">arrow_back</i></a>
+        </div>
+        <div class="title">${editId ? 'Edit' : 'Tambah'} Node</div>
+      </div>
+    </div>
+
+    <div class="page-content">
+      ${loading ? $h`
+        <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+      ` : $h`
+        <div class="hapm-form-section">
+          <div class="list no-hairlines-md">
+            <ul>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Nama Node <span style="color:red;">*</span></div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="contoh: web-01" value="${form.name}"
+                      @input=${(e) => { form.name = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Hostname</div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="contoh: web01.example.com" value="${form.hostname}"
+                      @input=${(e) => { form.hostname = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">IP Address <span style="color:red;">*</span></div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="contoh: 192.168.1.10" value="${form.ip_address}"
+                      @input=${(e) => { form.ip_address = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">SSH Port</div>
+                  <div class="item-input-wrap">
+                    <input type="number" placeholder="22" value="${form.ssh_port}"
+                      @input=${(e) => { form.ssh_port = parseInt(e.target.value) || 22; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">SSH User</div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="root" value="${form.ssh_user}"
+                      @input=${(e) => { form.ssh_user = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">SSH Private Key</div>
+                  <div class="item-input-wrap">
+                    <textarea rows="6" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
+                      @input=${(e) => { form.ssh_private_key = e.target.value; }}>${form.ssh_private_key}</textarea>
+                  </div>
+                  ${editId ? $h`
+                    <div class="item-footer" style="font-size:11px; color:#94a3b8; margin-top:4px;">
+                      Biarkan kosong untuk mempertahankan key yang sudah tersimpan. Key tidak ditampilkan ulang karena alasan keamanan.
+                    </div>
+                  ` : ''}
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Deskripsi</div>
+                  <div class="item-input-wrap">
+                    <textarea rows="2" @input=${(e) => { form.description = e.target.value; }}>${form.description}</textarea>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Opsi Lanjutan -->
+        <div class="hapm-form-section" style="margin-top:4px;">
+          <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; padding:0 16px 8px;">
+            Opsi Lanjutan
+          </div>
+          <div class="list no-hairlines-md">
+            <ul>
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">
+                      <div style="font-weight:500;">Di Belakang Cloudflare</div>
+                      <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Aktifkan jika node di-proxy oleh Cloudflare — IP asli diambil dari header CF-Connecting-IP</div>
+                    </div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="behind_cloudflare"
+                          @change=${(e) => { form.behind_cloudflare = e.target.checked; $update(); requestAnimationFrame(syncToggles); }} />
+                        <span class="toggle-icon"></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">
+                      <div style="font-weight:500;">Aktifkan Frontend HTTPS (Port 443)</div>
+                      <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Selalu generate <code>frontend https_in</code> pada config HAProxy node ini. Pastikan minimal satu SSL cert sudah aktif.</div>
+                    </div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="https_frontend_enabled"
+                          @change=${(e) => { form.https_frontend_enabled = e.target.checked; $update(); requestAnimationFrame(syncToggles); }} />
+                        <span class="toggle-icon"></span>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        ${editId ? $h`
+
+          <!-- Statistics Configuration -->
+          <div class="hapm-form-section" style="margin-top:4px;">
+            <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; padding:0 16px 8px;">
+              Statistics Page
+            </div>
+
+            <!-- Enable toggle -->
+            <div class="list no-hairlines-md" style="margin:0;">
+              <ul>
+                <li>
+                  <div class="item-content">
+                    <div class="item-inner">
+                      <div class="item-title">
+                        <div style="font-weight:500;">Aktifkan HAProxy Statistics</div>
+                        <div style="font-size:12px; color:#94a3b8; margin-top:2px;">Generate blok <code>listen stats</code> saat deploy</div>
+                      </div>
+                      <div class="item-after">
+                        <label class="toggle toggle-init ${statsForm.stats_enabled ? 'color-green' : ''}">
+                          <input type="checkbox" name="stats_enabled"
+                            @change=${(e) => { statsForm.stats_enabled = e.target.checked; $update(); requestAnimationFrame(syncStatsToggles); }} />
+                          <span class="toggle-icon"></span>
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                </li>
+              </ul>
+            </div>
+
+            ${statsForm.stats_enabled ? $h`
+              <!-- Stats detail settings -->
+              <div class="list no-hairlines-md" style="margin:0;">
+                <ul>
+                  <!-- Bind Address -->
+                  <li>
+                    <div class="item-content">
+                      <div class="item-inner">
+                        <div class="item-title" style="min-width:100px; font-size:13px; color:#94a3b8;">Bind Address</div>
+                        <div class="item-after" style="flex:1; max-width:none;">
+                          <select id="stats-bind-addr-sel"
+                            @change=${(e) => {
+                              statsForm.stats_bind_addr = e.target.value;
+                              if (e.target.value === 'custom') statsForm.stats_bind_addr = '';
+                              $update();
+                            }}>
+                            <option value="127.0.0.1" ${statsForm.stats_bind_addr === '127.0.0.1' ? 'selected' : ''}>127.0.0.1 (loopback)</option>
+                            <option value="0.0.0.0" ${statsForm.stats_bind_addr === '0.0.0.0' ? 'selected' : ''}>0.0.0.0 (semua)</option>
+                            <option value="custom" ${statsForm.stats_bind_addr !== '127.0.0.1' && statsForm.stats_bind_addr !== '0.0.0.0' && statsForm.stats_bind_addr !== '' ? 'selected' : ''}>IP Tertentu…</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                  ${statsForm.stats_bind_addr !== '127.0.0.1' && statsForm.stats_bind_addr !== '0.0.0.0' ? $h`
+                    <li class="item-content item-input">
+                      <div class="item-inner">
+                        <div class="item-title item-label" style="font-size:13px;">IP Address</div>
+                        <div class="item-input-wrap">
+                          <input type="text" placeholder="contoh: 10.0.0.1" value="${statsForm.stats_bind_addr}"
+                            @input=${(e) => { statsForm.stats_bind_addr = e.target.value; }} style="font-size:13px;" />
+                        </div>
+                      </div>
+                    </li>
+                  ` : ''}
+                  <!-- Port -->
+                  <li class="item-content item-input">
+                    <div class="item-inner">
+                      <div class="item-title item-label" style="font-size:13px;">Port</div>
+                      <div class="item-input-wrap">
+                        <input type="number" placeholder="8404" value="${statsForm.stats_port}"
+                          @input=${(e) => { statsForm.stats_port = parseInt(e.target.value) || 8404; }} style="font-size:13px;" />
+                      </div>
+                    </div>
+                  </li>
+                  <!-- URI -->
+                  <li class="item-content item-input">
+                    <div class="item-inner">
+                      <div class="item-title item-label" style="font-size:13px;">URI</div>
+                      <div class="item-input-wrap">
+                        <input type="text" placeholder="/stats" value="${statsForm.stats_uri}"
+                          @input=${(e) => { statsForm.stats_uri = e.target.value; }} style="font-size:13px;" />
+                      </div>
+                    </div>
+                  </li>
+                  <!-- Refresh -->
+                  <li class="item-content item-input">
+                    <div class="item-inner">
+                      <div class="item-title item-label" style="font-size:13px;">Refresh</div>
+                      <div class="item-input-wrap">
+                        <input type="text" placeholder="10s" value="${statsForm.stats_refresh}"
+                          @input=${(e) => { statsForm.stats_refresh = e.target.value; }} style="font-size:13px;" />
+                      </div>
+                    </div>
+                  </li>
+                  <!-- Hide Version -->
+                  <li>
+                    <div class="item-content">
+                      <div class="item-inner">
+                        <div class="item-title" style="font-size:13px;">Sembunyikan Versi HAProxy</div>
+                        <div class="item-after">
+                          <label class="toggle toggle-init ${statsForm.stats_hide_version ? 'color-green' : ''}">
+                            <input type="checkbox" name="stats_hide_version"
+                              @change=${(e) => { statsForm.stats_hide_version = e.target.checked; $update(); requestAnimationFrame(syncStatsToggles); }} />
+                            <span class="toggle-icon"></span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                  <!-- Read Only -->
+                  <li>
+                    <div class="item-content">
+                      <div class="item-inner">
+                        <div class="item-title">
+                          <div style="font-size:13px;">Read Only Mode</div>
+                          <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Monitoring only — admin commands dinonaktifkan</div>
+                        </div>
+                        <div class="item-after">
+                          <label class="toggle toggle-init ${statsForm.stats_readonly ? 'color-amber' : ''}">
+                            <input type="checkbox" name="stats_readonly"
+                              @change=${(e) => { statsForm.stats_readonly = e.target.checked; if(e.target.checked) statsForm.stats_admin=false; $update(); requestAnimationFrame(syncStatsToggles); }} />
+                            <span class="toggle-icon"></span>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                  <!-- Admin Commands -->
+                  ${!statsForm.stats_readonly ? $h`
+                    <li>
+                      <div class="item-content">
+                        <div class="item-inner">
+                          <div class="item-title">
+                            <div style="font-size:13px;">Enable Admin Commands</div>
+                            <div style="font-size:11px; color:#94a3b8; margin-top:2px;">Izinkan operasi admin dari halaman stats</div>
+                          </div>
+                          <div class="item-after">
+                            <label class="toggle toggle-init ${statsForm.stats_admin ? 'color-green' : ''}">
+                              <input type="checkbox" name="stats_admin"
+                                @change=${(e) => { statsForm.stats_admin = e.target.checked; $update(); requestAnimationFrame(syncStatsToggles); }} />
+                              <span class="toggle-icon"></span>
+                            </label>
+                          </div>
+                        </div>
+                      </div>
+                    </li>
+                  ` : ''}
+                </ul>
+              </div>
+
+              <!-- Allowed Groups -->
+              <div style="padding:0 16px 8px;">
+                <div style="font-size:12px; font-weight:600; color:#64748b; margin-bottom:8px; text-transform:uppercase; letter-spacing:0.5px;">
+                  Allowed Groups <span style="color:#ef4444;">*</span>
+                </div>
+                ${authGroupsLoading ? $h`
+                  <div style="text-align:center; padding:12px;"><span class="preloader" style="width:16px;height:16px;"></span></div>
+                ` : authGroups.length === 0 ? $h`
+                  <div style="font-size:13px; color:#94a3b8; padding:8px 0;">
+                    Belum ada group. Buat group di halaman <a href="/userlist" class="link">Domain Auth</a>.
+                  </div>
+                ` : $h`
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    ${authGroups.map(g => $h`
+                      <label style="display:flex; align-items:center; gap:10px; padding:8px 12px; background:var(--hapm-card-bg,#1e293b); border-radius:8px; cursor:pointer;">
+                        <input type="checkbox"
+                          data-group-id="${g.id_auth_groups}"
+                          @change=${(e) => {
+                            const gid = g.id_auth_groups;
+                            if (e.target.checked) {
+                              if (!statsForm.stats_allowed_groups.includes(gid)) {
+                                statsForm.stats_allowed_groups = [...statsForm.stats_allowed_groups, gid];
+                              }
+                            } else {
+                              statsForm.stats_allowed_groups = statsForm.stats_allowed_groups.filter(id => id !== gid);
+                            }
+                            $update();
+                          }} />
+                        <div>
+                          <div style="">${g.group_name}</div>
+                          ${g.description ? $h`<div style="font-size:11px; color:#94a3b8;">${g.description}</div>` : ''}
+                        </div>
+                        <div style="margin-left:auto; font-size:11px; color:#64748b;">
+                          ${g.members ? g.members.length : 0} user
+                        </div>
+                      </label>
+                    `)}
+                  </div>
+                `}
+              </div>
+            ` : ''}
+
+          </div>
+
+          <!-- Operasi Node (hanya mode edit) -->
+          <div style="padding: 0 16px;">
+            <div style="font-weight:600; margin-bottom:8px; color:#334155;">Operasi Node</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <a href="#" class="hapm-btn-outline" @click=${(e) => { e.preventDefault(); doTest(); }}>
+                <i class="material-icons">wifi_tethering</i> Test Koneksi
+              </a>
+              <a href="#" class="hapm-btn-primary" @click=${(e) => { e.preventDefault(); doDeploy(); }}>
+                <i class="material-icons">rocket_launch</i> Deploy Config
+              </a>
+            </div>
+          </div>
+        ` : ''}
+
+        <div style="padding: 16px;">
+          <button class="button button-fill hapm-btn-primary" style="width:100%; height:44px; border-radius:8px;"
+            @click=${doSave} ${saving ? 'disabled' : ''}>
+            ${saving ? $h`<span class="preloader preloader-white" style="width:18px; height:18px;"></span>` : $h`
+              <i class="material-icons" style="font-size:18px;">save</i> ${editId ? 'Simpan Perubahan' : 'Simpan Node'}
+            `}
+          </button>
+        </div>
+      `}
+    </div>
+  </div>
+</template>
+<script>
+  import nodeService       from '../../services/node.service.js';
+  import deploymentService from '../../services/deployment.service.js';
+  import api               from '../../services/api.js';
+
+  export default (props, { $on, $f7, $f7router, $f7route, $update }) => {
+    const editId = props.id || $f7route?.query?.id || null;
+    let loading  = !!editId;
+    let saving   = false;
+    let form     = {
+      name                  : '',
+      hostname              : '',
+      ip_address            : '',
+      ssh_port              : 22,
+      ssh_user              : 'root',
+      ssh_private_key       : '',
+      description           : '',
+      behind_cloudflare     : false,
+      https_frontend_enabled: false,
+    };
+
+    // ── Statistics state ──────────────────────────────────────────────
+    let statsForm = {
+      stats_enabled       : false,
+      stats_bind_addr     : '127.0.0.1',
+      stats_port          : 8404,
+      stats_uri           : '/stats',
+      stats_refresh       : '10s',
+      stats_hide_version  : true,
+      stats_readonly      : false,
+      stats_admin         : false,
+      stats_allowed_groups: [],
+    };
+    let authGroups        = [];
+    let authGroupsLoading = false;
+
+    // ── Sync toggle state setelah $update() ──────────────────────────
+    // F7 Toggle instance menjaga state-nya sendiri dan tidak re-read
+    // dari atribut `checked` setelah render ulang. Kita set .checked
+    // property langsung ke elemen input agar visual sinkron dengan data.
+    const syncToggles = () => {
+      const page = document.querySelector('.page-current[data-name="nodes-form"]');
+      if (!page) return;
+      const cfChk = page.querySelector('input[name="behind_cloudflare"]');
+      if (cfChk) cfChk.checked = !!form.behind_cloudflare;
+      const httpsChk = page.querySelector('input[name="https_frontend_enabled"]');
+      if (httpsChk) httpsChk.checked = !!form.https_frontend_enabled;
+    };
+
+    const syncStatsToggles = () => {
+      const page = document.querySelector('.page-current[data-name="nodes-form"]');
+      if (!page) return;
+      const map = {
+        stats_enabled     : !!statsForm.stats_enabled,
+        stats_hide_version: !!statsForm.stats_hide_version,
+        stats_readonly    : !!statsForm.stats_readonly,
+        stats_admin       : !!statsForm.stats_admin,
+      };
+      for (const [name, val] of Object.entries(map)) {
+        const el = page.querySelector(`input[name="${name}"]`);
+        if (el) el.checked = val;
+      }
+      // Sync select bind addr — F7 template engine hanya set atribut `selected` pada option
+      // tapi tidak update .value property pada <select>, sehingga browser tidak ikut refresh.
+      const sel = page.querySelector('#stats-bind-addr-sel');
+      if (sel) {
+        const addr = statsForm.stats_bind_addr;
+        sel.value = (addr === '127.0.0.1' || addr === '0.0.0.0') ? addr : 'custom';
+      }
+      // Sync group checkboxes — DOM dibuat oleh authGroups.map(), .checked property tidak
+      // di-update oleh F7 template engine pada re-render. Perlu set manual via data-group-id.
+      page.querySelectorAll('input[data-group-id]').forEach(cb => {
+        const gid = parseInt(cb.getAttribute('data-group-id'), 10);
+        cb.checked = statsForm.stats_allowed_groups.includes(gid);
+      });
+    };
+
+    const loadData = async () => {
+      loading = true;
+      $update();
+      try {
+        const res  = await nodeService.getOne(editId);
+        const node = res.data || res;
+        form = {
+          name                  : node.name           || '',
+          hostname              : node.hostname        || '',
+          ip_address            : node.ip_address      || '',
+          ssh_port              : node.ssh_port        || 22,
+          ssh_user              : node.ssh_user        || 'root',
+          ssh_private_key       : '',
+          description           : node.description    || '',
+          behind_cloudflare     : node.behind_cloudflare     ?? false,
+          https_frontend_enabled: node.https_frontend_enabled ?? false,
+        };
+        statsForm = {
+          stats_enabled       : node.stats_enabled       ?? false,
+          stats_bind_addr     : node.stats_bind_addr      || '127.0.0.1',
+          stats_port          : node.stats_port           || 8404,
+          stats_uri           : node.stats_uri            || '/stats',
+          stats_refresh       : node.stats_refresh        || '10s',
+          stats_hide_version  : node.stats_hide_version   ?? true,
+          stats_readonly      : node.stats_readonly       ?? false,
+          stats_admin         : node.stats_admin          ?? false,
+          stats_allowed_groups: [...new Set(node.stats_allowed_groups || [])],
+        };
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Error');
+      } finally {
+        loading = false;
+        $update();
+        requestAnimationFrame(() => { syncToggles(); syncStatsToggles(); });
+      }
+    };
+
+    const doSave = async () => {
+      if (!form.name || !form.ip_address) {
+        $f7.toast.show({ text: 'Nama dan IP Address wajib diisi', closeTimeout: 3000 });
+        return;
+      }
+      if (editId && statsForm.stats_enabled && statsForm.stats_allowed_groups.length === 0) {
+        $f7.toast.show({ text: 'Statistics aktif — pilih minimal satu Allowed Group', closeTimeout: 3000 });
+        return;
+      }
+      saving = true;
+      $update();
+      try {
+        if (editId) {
+          const payload = { ...form, ...statsForm, stats_allowed_groups: [...new Set(statsForm.stats_allowed_groups)] };
+          if (!payload.ssh_private_key) delete payload.ssh_private_key;
+          await nodeService.update(editId, payload);
+          $f7.toast.show({ text: 'Node berhasil diperbarui', closeTimeout: 2000 });
+        } else {
+          await nodeService.create(form);
+          $f7.toast.show({ text: 'Node berhasil ditambahkan', closeTimeout: 2000 });
+        }
+        $f7router.back();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Gagal');
+      } finally {
+        saving = false;
+        $update();
+      }
+    };
+
+    const doTest = async () => {
+      $f7.progressbar.show('multi');
+      try {
+        await nodeService.testConnection(editId);
+        $f7.toast.show({ text: 'Koneksi berhasil', closeTimeout: 2000 });
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Koneksi Gagal');
+      } finally {
+        $f7.progressbar.hide();
+      }
+    };
+
+    const doDeploy = () => {
+      $f7.dialog.confirm('Deploy config ke node ini?', 'Konfirmasi Deploy', async () => {
+        $f7.progressbar.show('multi');
+        try {
+          await deploymentService.deploy(editId);
+          $f7.toast.show({ text: 'Deploy dimulai, cek halaman Deployments', closeTimeout: 3000 });
+        } catch (err) {
+          $f7.dialog.alert(err.message, 'Deploy Gagal');
+        } finally {
+          $f7.progressbar.hide();
+        }
+      });
+    };
+
+    const loadAuthGroups = async () => {
+      authGroupsLoading = true;
+      $update();
+      try {
+        const res = await api.get('/auth-groups', { limit: 100 });
+        authGroups = res.data?.items || res.data?.auth_groups || [];
+      } catch (e) {
+        authGroups = [];
+      } finally {
+        authGroupsLoading = false;
+        $update();
+        // Group checkboxes baru muncul di DOM setelah authGroups di-render.
+        // Sync manual diperlukan karena F7 template engine tidak update .checked pada re-render.
+        requestAnimationFrame(syncStatsToggles);
+      }
+    };
+
+    $on('pageAfterIn', () => {
+      if (editId) {
+        loadData();
+        loadAuthGroups();
+      }
+    });
+
+    return $render;
+  };
+</script>

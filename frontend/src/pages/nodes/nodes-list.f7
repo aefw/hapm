@@ -1,0 +1,616 @@
+<template>
+  <div class="page" data-name="nodes-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Nodes</div>
+        <div class="right">
+          <a href="#" class="link icon-only" title="Cari" @click=${toggleSearch}>
+            <i class="material-icons">${showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          <a href="/nodes/form" class="hapm-btn-primary hapm-navbar-btn">
+            <i class="material-icons">add</i>
+            <span class="hapm-nav-label">Tambah</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content infinite-scroll-content" @infinite=${onInfinite}>
+
+      <div class="hapm-searchbar-wrap" style="${showSearch ? '' : 'display:none'}">
+        <div class="hapm-searchbar-inner">
+          <i class="material-icons">search</i>
+          <input type="text" class="hapm-searchbar-input" placeholder="Cari nama, hostname, atau IP…" value="${q}" @input=${onSearch} />
+          <a href="#" class="hapm-searchbar-clear" style="${q ? '' : 'display:none'}"
+            @click=${(e) => { e.preventDefault(); clearSearch(); }}>
+            <i class="material-icons">close</i>
+          </a>
+        </div>
+      </div>
+
+      <div class="hapm-search-info" style="${q && !loading ? '' : 'display:none'}">${total} hasil untuk "${q}"</div>
+
+      <div class="hapm-loading" style="${loading ? '' : 'display:none'}">
+        <span class="preloader" style="width:22px;height:22px;"></span>
+      </div>
+
+      <div class="hapm-empty" style="${!loading && nodes.length === 0 ? '' : 'display:none'}">
+        <i class="material-icons">computer</i>
+        <div class="hapm-empty-title">${q ? 'Tidak ada hasil' : 'Belum ada node'}</div>
+        <div class="hapm-empty-sub" style="${!q ? '' : 'display:none'}">
+          <a href="/nodes/form" class="link">Tambah Node Pertama</a>
+        </div>
+      </div>
+
+      <div class="hapm-table-wrap" style="${!loading && nodes.length > 0 ? '' : 'display:none'}">
+        <table class="hapm-table" id="nodes-table">
+          <thead>
+            <tr>
+              <th>Nama</th>
+              <th>IP Address</th>
+              <th>SSH Port</th>
+              <th>Status</th>
+              <th>HTTPS</th>
+              <th>HAProxy</th>
+              <th>Last Check</th>
+              <th>Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="nodes-tbody"></tbody>
+        </table>
+        <div class="hapm-iscroll-indicator" style="${allLoaded ? 'display:none' : ''}"></div>
+      </div>
+
+    </div>
+
+    <!-- Sheet: Provision Wizard — sections rendered conditionally via $h to avoid VDOM crash -->
+    <div class="sheet-modal hapm-sheet-modal hapm-provision-sheet" id="sheet-provision">
+      <div class="toolbar">
+        <div class="toolbar-inner">
+          <div class="left" style="gap:8px; display:flex; align-items:center;">
+            <i class="material-icons" style="color:#f59e0b; font-size:20px;">build</i>
+            <span style="font-weight:700; font-size:15px;">Provision Node</span>
+            <span class="hapm-td-muted hapm-td-sm" style="${provNodeName ? '' : 'display:none'}">${provNodeName ? '— ' + provNodeName : ''}</span>
+          </div>
+          <div class="right">
+            <a class="link sheet-close" style="${provSection === 'running' ? 'display:none' : ''}" @click=${dismissProvision}>Tutup</a>
+          </div>
+        </div>
+      </div>
+      <div class="sheet-modal-inner" style="overflow-y:auto; max-height:80vh; padding:16px;">
+
+        ${provSection === 'confirm' ? $h`
+          <div id="prov-confirm" class="hapm-prov-section">
+            <div class="uk-alert uk-alert-warning uk-border-rounded" style="margin-bottom:16px;">
+              <p class="uk-margin-remove" style="font-size:13px;">
+                <strong>Provision</strong> akan menginstall HAProxy 3.x di node ini melalui SSH.
+                Proses ini membutuhkan waktu 1–5 menit tergantung kecepatan internet server.
+              </p>
+            </div>
+
+            <div style="margin-bottom:16px;">
+              <div style="font-size:12px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px;">Prasyarat</div>
+              <div class="hapm-provision-checklist">
+                <div class="hapm-provision-check">
+                  <i class="material-icons" style="color:#22c55e; font-size:16px;">check_circle</i>
+                  SSH user harus punya akses <strong>root</strong> atau <strong>sudo tanpa password</strong>
+                </div>
+                <div class="hapm-provision-check">
+                  <i class="material-icons" style="color:#22c55e; font-size:16px;">check_circle</i>
+                  Port SSH node dapat dijangkau dari server HAPM
+                </div>
+                <div class="hapm-provision-check">
+                  <i class="material-icons" style="color:#22c55e; font-size:16px;">check_circle</i>
+                  Node memiliki akses internet (untuk download package)
+                </div>
+              </div>
+            </div>
+
+            <div style="margin-bottom:20px;">
+              <div style="font-size:12px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.5px; margin-bottom:8px;">Yang akan dilakukan</div>
+              <div class="hapm-provision-steps-preview">
+                <div class="hapm-provision-step-preview"><span class="hapm-provision-step-num">1</span><span>Deteksi OS (Debian/Ubuntu atau RHEL/Rocky/Alma)</span></div>
+                <div class="hapm-provision-step-preview"><span class="hapm-provision-step-num">2</span><span>Tambah repository resmi HAProxy 3.x</span></div>
+                <div class="hapm-provision-step-preview"><span class="hapm-provision-step-num">3</span><span>Install haproxy, socat, curl, gnupg</span></div>
+                <div class="hapm-provision-step-preview"><span class="hapm-provision-step-num">4</span><span>Buat direktori konfigurasi HAProxy</span></div>
+                <div class="hapm-provision-step-preview"><span class="hapm-provision-step-num">5</span><span>Aktifkan service HAProxy (systemctl enable & start)</span></div>
+                <div class="hapm-provision-step-preview"><span class="hapm-provision-step-num">6</span><span>Install acme.sh untuk SSL Let's Encrypt</span></div>
+                <div class="hapm-provision-step-preview"><span class="hapm-provision-step-num">7</span><span>Update status node ke online</span></div>
+              </div>
+            </div>
+
+            <div class="uk-alert uk-border-rounded" style="background:rgba(59,130,246,0.08); border:1px solid rgba(59,130,246,0.2); margin-bottom:16px;">
+              <p class="uk-margin-remove" style="font-size:12px; color:#475569;">
+                <i class="material-icons" style="font-size:14px; vertical-align:middle; color:#3b82f6;">info</i>
+                Provision bersifat <strong>idempotent</strong> — aman dijalankan ulang jika proses sebelumnya gagal di tengah jalan.
+              </p>
+            </div>
+
+            <button class="button button-fill" style="background:#f59e0b; border-radius:8px; height:44px; font-size:15px; font-weight:600;"
+              @click=${runProvision}>
+              <i class="material-icons" style="font-size:18px; margin-right:6px;">rocket_launch</i>
+              Mulai Provision
+            </button>
+          </div>
+        ` : null}
+
+        ${provSection === 'running' ? $h`
+          <div id="prov-running" class="hapm-prov-section" style="text-align:center; padding:16px 0 24px;">
+            <div style="margin-bottom:16px;">
+              <span class="preloader" style="width:40px; height:40px; color:#f59e0b;"></span>
+            </div>
+            <div style="font-size:16px; font-weight:700; color:#1e293b; margin-bottom:6px;">Provision sedang berjalan...</div>
+            <div class="hapm-td-muted hapm-td-sm" style="margin-bottom:24px;">
+              Menginstall HAProxy via SSH ke <strong>${provNodeName}</strong>.
+              Proses ini membutuhkan 1-5 menit. Jangan tutup halaman ini.
+            </div>
+            <div class="hapm-provision-progress-steps">
+              <div class="hapm-provision-progress-step">
+                <i class="material-icons prov-step-icon" style="font-size:16px; color:#cbd5e1;">radio_button_unchecked</i>
+                <span style="font-size:13px;">Mendeteksi OS...</span>
+              </div>
+              <div class="hapm-provision-progress-step">
+                <i class="material-icons prov-step-icon" style="font-size:16px; color:#cbd5e1;">radio_button_unchecked</i>
+                <span style="font-size:13px;">Menambah repository HAProxy 3.x...</span>
+              </div>
+              <div class="hapm-provision-progress-step">
+                <i class="material-icons prov-step-icon" style="font-size:16px; color:#cbd5e1;">radio_button_unchecked</i>
+                <span style="font-size:13px;">Menginstall package...</span>
+              </div>
+              <div class="hapm-provision-progress-step">
+                <i class="material-icons prov-step-icon" style="font-size:16px; color:#cbd5e1;">radio_button_unchecked</i>
+                <span style="font-size:13px;">Mengkonfigurasi direktori...</span>
+              </div>
+              <div class="hapm-provision-progress-step">
+                <i class="material-icons prov-step-icon" style="font-size:16px; color:#cbd5e1;">radio_button_unchecked</i>
+                <span style="font-size:13px;">Mengaktifkan service HAProxy...</span>
+              </div>
+              <div class="hapm-provision-progress-step">
+                <i class="material-icons prov-step-icon" style="font-size:16px; color:#cbd5e1;">radio_button_unchecked</i>
+                <span style="font-size:13px;">Menginstall acme.sh...</span>
+              </div>
+              <div class="hapm-provision-progress-step">
+                <i class="material-icons prov-step-icon" style="font-size:16px; color:#cbd5e1;">radio_button_unchecked</i>
+                <span style="font-size:13px;">Memperbarui status node...</span>
+              </div>
+            </div>
+          </div>
+        ` : null}
+
+        ${provSection === 'done' ? $h`
+          <div id="prov-done" class="hapm-prov-section" style="text-align:center; padding:16px 0;">
+            <div style="width:64px; height:64px; background:rgba(34,197,94,0.12); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 16px;">
+              <i class="material-icons" style="font-size:36px; color:#22c55e;">check_circle</i>
+            </div>
+            <div style="font-size:18px; font-weight:700; color:#1e293b; margin-bottom:8px;">Provision Berhasil!</div>
+            <div class="hapm-td-muted" style="font-size:13px; margin-bottom:24px;">
+              HAProxy telah berhasil diinstall di <strong>${provNodeName}</strong>.
+              Node siap untuk menerima konfigurasi dan deployment.
+            </div>
+            <button class="button button-fill" style="background:#22c55e; border-radius:8px; height:44px;" @click=${closeProvision}>
+              <i class="material-icons" style="font-size:18px; margin-right:6px;">done</i>
+              Selesai
+            </button>
+          </div>
+        ` : null}
+
+        ${provSection === 'error' ? $h`
+          <div id="prov-error" class="hapm-prov-section" style="text-align:center; padding:16px 0;">
+            <div style="width:64px; height:64px; background:rgba(239,68,68,0.12); border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 16px;">
+              <i class="material-icons" style="font-size:36px; color:#ef4444;">error</i>
+            </div>
+            <div style="font-size:18px; font-weight:700; color:#1e293b; margin-bottom:8px;">Provision Gagal</div>
+            <div class="uk-alert uk-alert-danger uk-border-rounded" style="text-align:left; margin-bottom:20px;">
+              <p class="uk-margin-remove" style="font-size:13px;">${provErrorText}</p>
+            </div>
+            <button class="button button-outline" style="margin-right:8px; border-radius:8px; height:40px; border-color:#e2e8f0; color:#64748b;"
+              @click=${closeProvision}>
+              Tutup
+            </button>
+            <button class="button button-fill" style="background:#f59e0b; border-radius:8px; height:40px;"
+              @click=${resetProvision}>
+              <i class="material-icons" style="font-size:16px; margin-right:4px;">refresh</i>
+              Coba Lagi
+            </button>
+          </div>
+        ` : null}
+
+      </div>
+    </div>
+
+  </div>
+</template>
+<script>
+  import nodeService    from '../../services/node.service.js';
+  import { formatDate } from '../../utils/format.js';
+  import { getUser }    from '../../utils/storage.js';
+
+  export default (props, { $on, $f7, $f7router, $update }) => {
+    let loading       = false;
+    let nodes         = [];
+    let isSuperAdmin  = false;
+    let q             = '';
+    let start         = 0;
+    const limit       = 20;
+    let total         = 0;
+    let allLoaded     = false;
+    let allowInfinite = true;
+    let showSearch    = false;
+    let searchTimer   = null;
+
+    // Provision state
+    let provisionNode    = null;
+    let provisionRunning = false;
+    let provisionDone    = false;
+    let provisionError   = '';
+    let provisionStep    = 0;
+    let pollTimer        = null; // polling timer untuk track progress dari backend
+
+    // Provision VDOM state — controls which section $h renders into sheet-modal-inner.
+    // Sections are conditional $h (not static) to prevent Framework7 VDOM crash on $update diff.
+    let provSection   = '';   // '' | 'confirm' | 'running' | 'done' | 'error'
+    let provNodeName  = '';
+    let provErrorText = '';
+
+    // Label step untuk pesan error (indeks = step number 1-6)
+    const stepLabels = ['', 'Deteksi OS', 'Tambah Repository HAProxy', 'Install HAProxy', 'Buat Direktori', 'Aktifkan Service HAProxy', 'Install acme.sh'];
+
+    const clearPollTimer = () => { if (pollTimer) { clearInterval(pollTimer); pollTimer = null; } };
+
+    // ── Helpers ─────────────────────────────────────────────────────────────
+    const escHtml = (s) => String(s == null ? '' : s)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    // Render table rows via innerHTML — avoids Framework7 VDOM nested-$h issues.
+    const renderRows = () => {
+      const tbody = document.getElementById('nodes-tbody');
+      if (!tbody) return;
+      tbody.innerHTML = nodes.map((node) => `
+        <tr data-node-id="${escHtml(node.id_nodes)}">
+          <td data-label="Nama">
+            <div class="hapm-cell-name">${escHtml(node.name)}</div>
+            <div class="hapm-cell-sub">${escHtml(node.description || '')}</div>
+          </td>
+          <td data-label="IP" class="hapm-td-mono">${escHtml(node.ip_address)}</td>
+          <td data-label="SSH Port" class="hapm-td-mono">${escHtml(node.ssh_port)}</td>
+          <td data-label="Status">
+            <span class="hapm-badge hapm-badge-${escHtml(node.status)}">
+              <span class="hapm-badge-dot"></span>${escHtml(node.status)}
+            </span>
+          </td>
+          <td data-label="HTTPS" title="${node.https_frontend_enabled ? 'Frontend https_in aktif (port 443)' : 'Frontend https_in nonaktif'}">
+            <span class="${node.https_frontend_enabled ? 'hapm-badge hapm-badge-online' : 'hapm-td-muted'}" style="font-size:11px;">
+              ${node.https_frontend_enabled ? '<span class="hapm-badge-dot"></span>ON' : 'OFF'}
+            </span>
+          </td>
+          <td data-label="HAProxy">
+            <span class="${node.haproxy_version ? 'hapm-code' : 'hapm-td-muted'}">${escHtml(node.haproxy_version || '-')}</span>
+          </td>
+          <td data-label="Last Check">${escHtml(formatDate(node.last_checked))}</td>
+          <td>
+            <div class="hapm-table-actions">
+              <a href="#" class="hapm-btn-icon" data-action="test" title="Test Koneksi SSH">
+                <i class="material-icons">wifi_tethering</i>
+              </a>
+              ${isSuperAdmin ? `<a href="#" class="hapm-btn-icon hapm-btn-provision" data-action="provision" title="Provision — Install HAProxy via SSH">
+                <i class="material-icons">build</i>
+              </a>` : ''}
+              <a href="#" class="hapm-btn-icon" data-action="edit" title="Edit">
+                <i class="material-icons">edit</i>
+              </a>
+              <a href="#" class="hapm-btn-icon danger" data-action="delete" title="Hapus">
+                <i class="material-icons">delete</i>
+              </a>
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    };
+
+    // ── Data loading ─────────────────────────────────────────────────────────
+    const loadData = async () => {
+      loading = true; nodes = []; start = 0; allLoaded = false; allowInfinite = true;
+      $update();
+      try {
+        const res   = await nodeService.getList({ q: q || undefined, start: 0, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        nodes    = items;
+        start    = items.length;
+        allLoaded = start >= total;
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+        renderRows();
+      }
+    };
+
+    const loadMore = async () => {
+      if (allLoaded || !allowInfinite || loading) return;
+      allowInfinite = false;
+      try {
+        const res   = await nodeService.getList({ q: q || undefined, start, limit });
+        const items = res.data?.items ?? [];
+        total    = res.data?.total ?? 0;
+        nodes    = [...nodes, ...items];
+        start   += items.length;
+        allLoaded = start >= total;
+      } catch (_) {}
+      finally {
+        allowInfinite = true;
+        $update();
+        renderRows();
+      }
+    };
+
+    const onInfinite = () => {
+      if (loading || allLoaded || !allowInfinite) return;
+      loadMore();
+    };
+
+    const onSearch = (e) => {
+      q = e.target.value;
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => loadData(), 400);
+    };
+
+    const clearSearch = () => { q = ''; loadData(); };
+
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      showSearch = !showSearch;
+      if (!showSearch && q) { q = ''; loadData(); }
+      else $update();
+    };
+
+    // ── Node actions ─────────────────────────────────────────────────────────
+    const testNode = async (node) => {
+      $f7.progressbar.show('multi');
+      try {
+        await nodeService.testConnection(node.id_nodes);
+        $f7.toast.show({ text: `Koneksi ke ${node.name} berhasil`, closeTimeout: 3000 });
+        await loadData();
+      } catch (err) {
+        $f7.dialog.alert(err.message, 'Koneksi Gagal');
+      } finally {
+        $f7.progressbar.hide();
+      }
+    };
+
+    const deleteNode = (node) => {
+      $f7.dialog.confirm(
+        `Hapus node <strong>${node.name}</strong>? Tindakan ini tidak dapat dibatalkan.`,
+        'Konfirmasi Hapus',
+        async () => {
+          try {
+            await nodeService.delete(node.id_nodes);
+            $f7.toast.show({ text: 'Node berhasil dihapus', closeTimeout: 2000 });
+            await loadData();
+          } catch (err) {
+            $f7.dialog.alert(err.message, 'Gagal');
+          }
+        }
+      );
+    };
+
+    // ── Event delegation for table rows ──────────────────────────────────────
+    const handleTableClick = (e) => {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      e.preventDefault();
+      const tr = btn.closest('tr[data-node-id]');
+      if (!tr) return;
+      const nodeId = tr.dataset.nodeId;
+      const node = nodes.find(n => String(n.id_nodes) === String(nodeId));
+      if (!node) return;
+      const action = btn.dataset.action;
+      if (action === 'test') testNode(node);
+      else if (action === 'provision') openProvision(node);
+      else if (action === 'edit') $f7router.navigate(`/nodes/form?id=${String(nodeId)}`);
+      else if (action === 'delete') deleteNode(node);
+    };
+
+    // ── Provision helpers ─────────────────────────────────────────────────────
+    // Sets provSection state + calls $update so $h conditionals re-render the correct section.
+    const provShowSection = (which) => {
+      provSection   = which;
+      provNodeName  = provisionNode ? provisionNode.name : '';
+      provErrorText = provisionError;
+      $update(() => {
+        if (which === 'running') updateProvisionSteps();
+      });
+    };
+
+    const updateProvisionSteps = () => {
+      const steps = document.querySelectorAll('#prov-running .hapm-provision-progress-step');
+      steps.forEach((el, i) => {
+        const icon = el.querySelector('.prov-step-icon');
+        if (provisionStep > i) {
+          el.classList.add('active');
+          if (icon) { icon.textContent = 'check_circle'; icon.style.color = '#22c55e'; }
+        } else if (provisionStep === i) {
+          el.classList.add('active');
+          if (icon) { icon.textContent = 'hourglass_empty'; icon.style.color = '#f59e0b'; }
+        } else {
+          el.classList.remove('active');
+          if (icon) { icon.textContent = 'radio_button_unchecked'; icon.style.color = '#cbd5e1'; }
+        }
+      });
+    };
+
+    const openProvision = (node) => {
+      provisionNode    = node;
+      provisionRunning = false;
+      provisionDone    = false;
+      provisionStep    = node.provision_step || 0;
+      provNodeName     = node.name;
+
+      if (node.provision_error) {
+        // Provision sebelumnya gagal — tampilkan error dari DB beserta step-nya
+        const label = stepLabels[node.provision_step] || ('Step ' + node.provision_step);
+        provisionError = '[' + label + '] ' + node.provision_error;
+        provErrorText  = provisionError;
+        provSection    = 'error';
+        $update(() => $f7.sheet.open('#sheet-provision'));
+
+      } else if (node.provision_step > 0 && node.provision_step < 7) {
+        // Provision masih berjalan di backend (atau terputus saat reload) — resume polling
+        provisionRunning = true;
+        provisionError   = '';
+        provErrorText    = '';
+        provSection      = 'running';
+        $update(() => {
+          $f7.sheet.open('#sheet-provision');
+          updateProvisionSteps();
+        });
+        // Lanjutkan polling tanpa memanggil API provision lagi
+        startPolling(false).then(() => {
+          provisionRunning = false;
+          provisionDone    = true;
+          provShowSection('done');
+        }).catch(err => {
+          provisionRunning = false;
+          provisionError   = err.message || 'Provision gagal.';
+          provShowSection('error');
+        });
+
+      } else {
+        // Normal — tampilkan halaman konfirmasi
+        provisionError = '';
+        provErrorText  = '';
+        provSection    = 'confirm';
+        $update(() => $f7.sheet.open('#sheet-provision'));
+      }
+    };
+
+    // Called by toolbar "Tutup" button — sheet-close class handles F7 animation
+    const dismissProvision = () => {
+      clearPollTimer();
+      provisionRunning = false;
+      provisionDone    = false;
+      provisionError   = '';
+      provisionStep    = 0;
+      provSection      = '';
+      provNodeName     = '';
+      provErrorText    = '';
+      $update();
+    };
+
+    // Called by "Coba Lagi" in error section — go back to confirm, keep sheet open
+    const resetProvision = () => {
+      clearPollTimer();
+      provisionRunning = false;
+      provisionDone    = false;
+      provisionError   = '';
+      provisionStep    = 0;
+      provShowSection('confirm');
+    };
+
+    // Called by "Selesai" (done) and "Tutup" (error) buttons — close sheet + reload
+    const closeProvision = () => {
+      $f7.sheet.close('#sheet-provision');
+      clearPollTimer();
+      provisionRunning = false;
+      provisionDone    = false;
+      provisionError   = '';
+      provisionStep    = 0;
+      provSection      = '';
+      provNodeName     = '';
+      provErrorText    = '';
+      loadData();
+    };
+
+    // startPolling: poll GET /nodes/{id} setiap 3 detik dan update step dari backend.
+    // callApi=true  → panggil provision API dulu (runProvision).
+    // callApi=false → langsung poll tanpa memanggil API (resume setelah reload browser).
+    const startPolling = async (callApi = true) => {
+      clearPollTimer();
+
+      if (callApi) {
+        await nodeService.provision(provisionNode.id_nodes);
+      }
+
+      const startTime = Date.now();
+      const maxWait   = 15 * 60 * 1000; // 15 menit
+
+      return new Promise((resolve, reject) => {
+        pollTimer = setInterval(async () => {
+          if (Date.now() - startTime > maxWait) {
+            clearPollTimer();
+            reject(new Error('Provision timeout (>15 menit). Cek log server untuk detail.'));
+            return;
+          }
+          try {
+            const res  = await nodeService.getOne(provisionNode.id_nodes);
+            const node = res.data;
+
+            // Sinkronkan step dari backend ke tampilan
+            if ((node.provision_step || 0) !== provisionStep) {
+              provisionStep = node.provision_step || 0;
+              updateProvisionSteps();
+            }
+
+            // Backend menyimpan error → provision gagal di step tertentu
+            if (node.provision_error) {
+              clearPollTimer();
+              const label = stepLabels[node.provision_step] || ('Step ' + node.provision_step);
+              reject(new Error('[' + label + '] ' + node.provision_error));
+              return;
+            }
+
+            // provision_step === 7 berarti backend selesai (UpdateStatus + UpdateProvisionProgress(7))
+            if (node.provision_step === 7) {
+              clearPollTimer();
+              provisionNode = node;
+              resolve();
+            }
+          } catch (e) {
+            clearPollTimer();
+            reject(e);
+          }
+        }, 3000);
+      });
+    };
+
+    const runProvision = async () => {
+      provisionRunning = true;
+      provisionStep    = 0;
+      provShowSection('running');
+
+      try {
+        await startPolling(true);
+        provisionStep    = 7;
+        provisionRunning = false;
+        provisionDone    = true;
+        provShowSection('done');
+      } catch (err) {
+        provisionRunning = false;
+        provisionError   = err.message || 'Provision gagal. Periksa koneksi SSH dan coba lagi.';
+        provShowSection('error');
+      }
+    };
+
+    $on('pageAfterIn', () => {
+      const user = getUser();
+      isSuperAdmin = user?.role === 'superadmin';
+      loadData();
+
+      // Attach table click delegation once per page mount
+      const tbl = document.getElementById('nodes-table');
+      if (tbl && !tbl._evtBound) {
+        tbl._evtBound = true;
+        tbl.addEventListener('click', handleTableClick);
+      }
+    });
+
+    return $render;
+  };
+</script>

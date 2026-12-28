@@ -72,8 +72,8 @@ jobs:
       - name: Build & Push hapm multi-arch
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile
+          context: ./backend
+          file: ./backend/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -122,8 +122,8 @@ jobs:
       - name: Build & Push hapm-acme multi-arch
         uses: docker/build-push-action@v6
         with:
-          context: .
-          file: Dockerfile.acme
+          context: ./backend
+          file: ./backend/Dockerfile.acme
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}

@@ -1,0 +1,182 @@
+<template>
+  <div class="page" data-name="deployments-list">
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Deployments</div>
+        <div class="right">
+          <a href="#" class="link icon-only" @click=${loadAll}>
+            <i class="material-icons">refresh</i>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="page-content">
+      <!-- Node selector -->
+      <div style="padding:16px 16px 8px;">
+        <div class="list no-hairlines-md" style="margin:0;">
+          <ul>
+            <li class="item-content item-input">
+              <div class="item-inner">
+                <div class="item-title item-label">Pilih Node</div>
+                <div class="item-input-wrap">
+                  <select @change=${(e) => { selectedNode = e.target.value; loadDeployments(); }}>
+                    <option value="">-- Semua Node --</option>
+                    ${nodes.map((n) => $h`
+                      <option value="${n.id_nodes}">${n.name} (${n.ip_address})</option>
+                    `)}
+                  </select>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Deploy button -->
+      ${selectedNode ? $h`
+        <div style="padding: 0 16px 16px;">
+          <a href="#" class="hapm-btn-primary" @click=${(e) => { e.preventDefault(); doDeploy(); }}>
+            <i class="material-icons">rocket_launch</i> Deploy ke Node Ini
+          </a>
+        </div>
+      ` : ''}
+
+      <!-- Deployment list -->
+      ${loading ? $h`<div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>` : $h`
+        ${deployments.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">rocket_launch</i>
+            <div class="hapm-empty-title">Belum ada deployment</div>
+            <div class="hapm-empty-sub">Pilih node dan klik Deploy</div>
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead>
+                <tr>
+                  <th>Node</th>
+                  <th>Status</th>
+                  <th>Stage</th>
+                  <th>Error</th>
+                  <th>Mulai</th>
+                  <th>Selesai</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${deployments.map((d) => $h`
+                  <tr>
+                    <td data-label="Node"><strong>${d.node_name || d.id_nodes}</strong></td>
+                    <td data-label="Status">
+                      <span class="hapm-badge hapm-badge-${d.status}">
+                        <span class="hapm-badge-dot"></span>${d.status}
+                      </span>
+                    </td>
+                    <td data-label="Stage" class="hapm-td-mono">${d.stage || '-'}</td>
+                    <td data-label="Error" style="max-width:200px; font-size:12px; color:#ef4444;">
+                      ${d.error_message || '-'}
+                    </td>
+                    <td data-label="Mulai">${formatDate(d.started_at)}</td>
+                    <td data-label="Selesai">${formatDate(d.finished_at)}</td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+        `}
+      `}
+    </div>
+  </div>
+</template>
+<script>
+  import nodeService       from '../../services/node.service.js';
+  import deploymentService from '../../services/deployment.service.js';
+  import { formatDate }    from '../../utils/format.js';
+
+  export default (props, { $on, $f7, $update }) => {
+    let loading      = false;
+    let nodes        = [];
+    let deployments  = [];
+    let selectedNode = '';
+    let pollInterval = null;
+
+    const loadNodes = async () => {
+      try {
+        const res = await nodeService.getList({ limit: 500 });
+        nodes = res.data?.items ?? [];
+        if (nodes.length === 1 && !selectedNode) {
+          selectedNode = nodes[0].id_nodes;
+        }
+        $update();
+      } catch (_) {}
+    };
+
+    const loadDeployments = async () => {
+      if (!selectedNode) return;
+      loading = true;
+      $update();
+      try {
+        const res = await deploymentService.getHistory(selectedNode);
+        deployments = (res.datas ?? []).map(d => ({
+          ...d,
+          node_name: nodes.find(n => n.id_nodes == selectedNode)?.name || selectedNode,
+        }));
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        loading = false;
+        $update();
+      }
+    };
+
+    const loadAll = async () => {
+      await loadNodes();
+      loadDeployments();
+    };
+
+    const doDeploy = () => {
+      $f7.dialog.confirm('Deploy config ke node ini sekarang?', 'Konfirmasi Deploy', async () => {
+        $f7.progressbar.show('multi');
+        try {
+          await deploymentService.deploy(selectedNode);
+          $f7.toast.show({ text: 'Deploy dimulai, halaman akan refresh otomatis', closeTimeout: 3000 });
+          await loadDeployments();
+          startPolling();
+        } catch (err) {
+          $f7.dialog.alert(err.message, 'Deploy Gagal');
+        } finally {
+          $f7.progressbar.hide();
+        }
+      });
+    };
+
+    const isStaleDeployment = (d) => {
+      if (!['pending', 'running'].includes(d.status)) return false;
+      if (!d.started_at) return true;
+      const ageMs = Date.now() - new Date(d.started_at).getTime();
+      return ageMs > 10 * 60 * 1000; // lebih dari 10 menit tanpa selesai = stale
+    };
+
+    const startPolling = () => {
+      clearInterval(pollInterval);
+      pollInterval = setInterval(async () => {
+        await loadDeployments();
+        const activelyRunning = deployments.some(d =>
+          ['pending', 'running'].includes(d.status) && !isStaleDeployment(d)
+        );
+        if (!activelyRunning) clearInterval(pollInterval);
+      }, 2000);
+    };
+
+    $on('pageAfterIn', () => { loadAll(); });
+    $on('pageBeforeOut', () => { clearInterval(pollInterval); });
+
+    return $render;
+  };
+</script>

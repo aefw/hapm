@@ -1,0 +1,705 @@
+<template>
+  <div class="page" data-name="userlist">
+
+    <div class="navbar hapm-navbar">
+      <div class="navbar-bg"></div>
+      <div class="navbar-inner">
+        <div class="left">
+          <a href="#" class="link icon-only panel-open hapm-menu-btn uk-hidden@l" data-panel="left">
+            <i class="material-icons">menu</i>
+          </a>
+        </div>
+        <div class="title">Domain Auth</div>
+        <div class="right">
+          <a href="#" class="link icon-only" @click=${toggleSearch}>
+            <i class="material-icons">${activeSt().showSearch ? 'search_off' : 'search'}</i>
+          </a>
+          ${canWrite ? $h`
+            <a href="#" class="hapm-btn-primary hapm-navbar-btn"
+              @click=${(e) => { e.preventDefault(); openAdd(); }}>
+              <i class="material-icons">add</i>
+              <span class="hapm-nav-label">Tambah</span>
+            </a>
+          ` : ''}
+        </div>
+      </div>
+    </div>
+
+    <!-- Tabbar -->
+    <div class="toolbar tabbar toolbar-bottom">
+      <div class="toolbar-inner">
+        <div class="toolbar-pane">
+          <a href="#ul-auth-users" class="tab-link tab-link-active">
+            <i class="material-icons">person_pin</i>
+            <span class="tabbar-label">Auth Users</span>
+          </a>
+          <a href="#ul-auth-groups" class="tab-link">
+            <i class="material-icons">groups</i>
+            <span class="tabbar-label">Auth Groups</span>
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs">
+
+      <!-- ══ TAB: Auth Users ══ -->
+      <div id="ul-auth-users"
+        class="page-content tab tab-active infinite-scroll-content"
+        @infinite=${onInfiniteAuth}>
+
+        ${s.auth.showSearch ? $h`
+          <div class="hapm-searchbar-wrap">
+            <div class="hapm-searchbar-inner">
+              <i class="material-icons">search</i>
+              <input type="text" class="hapm-searchbar-input"
+                placeholder="Cari username atau deskripsi…"
+                value="${s.auth.q}"
+                @input=${(e) => onSearch(e, 'auth-users')} />
+              ${s.auth.q ? $h`
+                <a href="#" class="hapm-searchbar-clear"
+                  @click=${(e) => { e.preventDefault(); clearSearch('auth-users'); }}>
+                  <i class="material-icons">close</i>
+                </a>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+        ${s.auth.q && !s.auth.loading ? $h`
+          <div class="hapm-search-info">${s.auth.total} hasil untuk "${s.auth.q}"</div>
+        ` : ''}
+
+        ${s.auth.loading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : s.auth.items.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">person_pin</i>
+            <div class="hapm-empty-title">${s.auth.q ? 'Tidak ada hasil' : 'Belum ada auth user'}</div>
+            ${!s.auth.q ? $h`
+              <div style="font-size:12px;color:#94a3b8;max-width:280px;text-align:center;margin-top:4px;">
+                Auth user digunakan untuk melindungi domain dengan HTTP Basic Auth via HAProxy userlist.
+              </div>
+            ` : ''}
+          </div>
+        ` : $h`
+          <div class="hapm-table-wrap">
+            <table class="hapm-table">
+              <thead><tr>
+                <th>Username</th><th>Deskripsi</th><th>Status</th><th>Dibuat</th><th>Aksi</th>
+              </tr></thead>
+              <tbody>
+                ${s.auth.items.map((u) => $h`
+                  <tr>
+                    <td data-label="Username"><strong>${u.username}</strong></td>
+                    <td data-label="Deskripsi" style="font-size:12px;">${u.description || '-'}</td>
+                    <td data-label="Status">
+                      <span class="hapm-badge ${u.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}">
+                        ${u.enabled ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                    </td>
+                    <td data-label="Dibuat" style="font-size:12px;">${formatDateShort(u.created)}</td>
+                    <td>
+                      <div class="hapm-table-actions">
+                        ${canWrite ? $h`
+                          <a href="#" class="hapm-btn-icon" title="Edit"
+                            @click=${(e) => { e.preventDefault(); openEditAuthUser(u); }}>
+                            <i class="material-icons">edit</i>
+                          </a>
+                          <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                            @click=${(e) => { e.preventDefault(); deleteAuthUser(u); }}>
+                            <i class="material-icons">delete</i>
+                          </a>
+                        ` : ''}
+                      </div>
+                    </td>
+                  </tr>
+                `)}
+              </tbody>
+            </table>
+          </div>
+          <div class="hapm-iscroll-indicator" style="${s.auth.allLoaded ? 'display:none' : ''}"></div>
+        `}
+      </div>
+
+      <!-- ══ TAB: Auth Groups ══ -->
+      <div id="ul-auth-groups"
+        class="page-content tab infinite-scroll-content"
+        @infinite=${onInfiniteGrp}>
+
+        ${s.grp.showSearch ? $h`
+          <div class="hapm-searchbar-wrap">
+            <div class="hapm-searchbar-inner">
+              <i class="material-icons">search</i>
+              <input type="text" class="hapm-searchbar-input"
+                placeholder="Cari nama group…"
+                value="${s.grp.q}"
+                @input=${(e) => onSearch(e, 'auth-groups')} />
+              ${s.grp.q ? $h`
+                <a href="#" class="hapm-searchbar-clear"
+                  @click=${(e) => { e.preventDefault(); clearSearch('auth-groups'); }}>
+                  <i class="material-icons">close</i>
+                </a>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
+        ${s.grp.q && !s.grp.loading ? $h`
+          <div class="hapm-search-info">${s.grp.total} hasil untuk "${s.grp.q}"</div>
+        ` : ''}
+
+        ${s.grp.loading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : s.grp.items.length === 0 ? $h`
+          <div class="hapm-empty">
+            <i class="material-icons">groups</i>
+            <div class="hapm-empty-title">${s.grp.q ? 'Tidak ada hasil' : 'Belum ada auth group'}</div>
+            ${!s.grp.q ? $h`
+              <div style="font-size:12px;color:#94a3b8;max-width:280px;text-align:center;margin-top:4px;">
+                Auth group mengelompokkan auth users untuk di-assign ke domain sebagai HTTP Basic Auth protection.
+              </div>
+            ` : ''}
+          </div>
+        ` : $h`
+          <div style="padding:12px 16px 16px;">
+            ${s.grp.items.map((g) => $h`
+              <div class="hapm-card" style="margin-bottom:12px;padding:14px 16px;">
+
+                <!-- Header -->
+                <div style="display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;">
+                  <div style="flex:1;min-width:0;">
+                    <div style="font-weight:700;font-size:15px;display:flex;align-items:center;gap:8px;">
+                      <i class="material-icons" style="font-size:16px;color:#3b82f6;flex-shrink:0;">shield</i>
+                      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${g.group_name}</span>
+                    </div>
+                    ${g.description ? $h`
+                      <div style="font-size:12px;color:#94a3b8;margin-top:3px;padding-left:24px;">${g.description}</div>
+                    ` : ''}
+                  </div>
+                  <span class="hapm-badge ${g.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}"
+                    style="font-size:10px;flex-shrink:0;margin-left:8px;">
+                    ${g.enabled ? 'Aktif' : 'Nonaktif'}
+                  </span>
+                </div>
+
+                <!-- Members preview -->
+                <div style="margin-bottom:12px;">
+                  <div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;">
+                    ${(g.members || []).length} Member
+                  </div>
+                  ${(g.members || []).length === 0 ? $h`
+                    <div style="font-size:12px;color:#ef4444;font-style:italic;display:flex;align-items:center;gap:4px;">
+                      <i class="material-icons" style="font-size:14px;">warning</i>
+                      Belum ada member — domain tidak akan terlindungi!
+                    </div>
+                  ` : $h`
+                    <div style="display:flex;flex-wrap:wrap;gap:4px;">
+                      ${(g.members || []).map((m) => $h`
+                        <span style="display:inline-flex;align-items:center;gap:3px;padding:2px 8px 2px 5px;border-radius:12px;font-size:11px;font-weight:600;
+                          background:${m.enabled ? 'rgba(59,130,246,0.1)' : 'rgba(148,163,184,0.12)'};
+                          color:${m.enabled ? '#3b82f6' : '#94a3b8'};">
+                          <i class="material-icons" style="font-size:12px;">person</i>
+                          ${m.username}${!m.enabled ? $h`<span style="font-size:9px;opacity:0.8;"> (off)</span>` : ''}
+                        </span>
+                      `)}
+                    </div>
+                  `}
+                </div>
+
+                <!-- Actions -->
+                <div style="display:flex;align-items:center;gap:8px;border-top:1px solid var(--hapm-card-border);padding-top:10px;">
+                  <button class="button button-small"
+                    style="flex:1;height:30px;font-size:12px;font-weight:600;"
+                    @click=${() => openMembers(g)}>
+                    <i class="material-icons" style="font-size:14px;margin-right:3px;">manage_accounts</i>
+                    Kelola Member
+                  </button>
+                  ${canWrite ? $h`
+                    <a href="#" class="hapm-btn-icon" title="Edit"
+                      @click=${(e) => { e.preventDefault(); openEditAuthGroup(g); }}>
+                      <i class="material-icons">edit</i>
+                    </a>
+                    <a href="#" class="hapm-btn-icon danger" title="Hapus"
+                      @click=${(e) => { e.preventDefault(); deleteAuthGroup(g); }}>
+                      <i class="material-icons">delete</i>
+                    </a>
+                  ` : ''}
+                </div>
+
+              </div>
+            `)}
+          </div>
+          <div class="hapm-iscroll-indicator" style="${s.grp.allLoaded ? 'display:none' : ''}"></div>
+        `}
+      </div>
+
+    </div><!-- /tabs -->
+
+    <!-- ══ Sheet: Auth User Form ══ -->
+    <div class="sheet-modal hapm-sheet-modal" id="sheet-ul-auth-user">
+      <div class="sheet-modal-inner">
+        <div class="hapm-sheet-content">
+          <div class="hapm-sheet-title">${authUserForm.id ? 'Edit' : 'Tambah'} Auth User</div>
+          <div class="list no-hairlines-md" style="margin:0 0 4px;">
+            <ul>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Username <span style="color:#ef4444;">*</span></div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="username" value="${authUserForm.username}"
+                      @input=${(e) => { authUserForm.username = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">
+                    Password ${authUserForm.id ? '' : $h`<span style="color:#ef4444;">*</span>`}
+                  </div>
+                  <div class="item-input-wrap">
+                    <input type="password"
+                      placeholder="${authUserForm.id ? 'Kosong = tidak diubah' : 'Password'}"
+                      value="${authUserForm.password}"
+                      @input=${(e) => { authUserForm.password = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Deskripsi</div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="Opsional" value="${authUserForm.description}"
+                      @input=${(e) => { authUserForm.description = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">Aktif</div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="ul_auth_user_enabled"
+                          ${authUserForm.enabled ? 'checked' : ''}
+                          @change=${(e) => { authUserForm.enabled = e.target.checked; }} />
+                        <i class="toggle-icon"></i>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div class="hapm-sheet-actions">
+            <button class="button hapm-btn-outline sheet-close">Batal</button>
+            <button class="button hapm-btn-primary" @click=${saveAuthUser}>Simpan</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ Sheet: Auth Group Form ══ -->
+    <div class="sheet-modal hapm-sheet-modal" id="sheet-ul-auth-group">
+      <div class="sheet-modal-inner">
+        <div class="hapm-sheet-content">
+          <div class="hapm-sheet-title">${authGroupForm.id ? 'Edit' : 'Tambah'} Auth Group</div>
+          <div class="list no-hairlines-md" style="margin:0 0 4px;">
+            <ul>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Nama Group <span style="color:#ef4444;">*</span></div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="contoh: admin_panel" value="${authGroupForm.group_name}"
+                      @input=${(e) => { authGroupForm.group_name = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li class="item-content item-input">
+                <div class="item-inner">
+                  <div class="item-title item-label">Deskripsi</div>
+                  <div class="item-input-wrap">
+                    <input type="text" placeholder="Opsional" value="${authGroupForm.description}"
+                      @input=${(e) => { authGroupForm.description = e.target.value; }} />
+                  </div>
+                </div>
+              </li>
+              <li>
+                <div class="item-content">
+                  <div class="item-inner">
+                    <div class="item-title">Aktif</div>
+                    <div class="item-after">
+                      <label class="toggle toggle-init">
+                        <input type="checkbox" name="ul_auth_group_enabled"
+                          ${authGroupForm.enabled ? 'checked' : ''}
+                          @change=${(e) => { authGroupForm.enabled = e.target.checked; }} />
+                        <i class="toggle-icon"></i>
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div class="hapm-sheet-actions">
+            <button class="button hapm-btn-outline sheet-close">Batal</button>
+            <button class="button hapm-btn-primary" @click=${saveAuthGroup}>Simpan</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ Sheet: Manage Members ══ -->
+    <div class="sheet-modal hapm-sheet-modal" id="sheet-ul-members" style="max-height:75vh;"
+      data-swipe-to-close="false" data-close-by-backdrop-click="true">
+      <div class="toolbar">
+        <div class="toolbar-inner">
+          <div class="left" style="gap:8px;display:flex;align-items:center;">
+            <i class="material-icons" style="font-size:18px;color:#3b82f6;">manage_accounts</i>
+            <span style="font-weight:700;font-size:15px;">Kelola Member</span>
+            ${membersGroup ? $h`
+              <span style="font-size:12px;color:#94a3b8;">— ${membersGroup.group_name}</span>
+            ` : ''}
+          </div>
+          <div class="right"><a class="link sheet-close">Tutup</a></div>
+        </div>
+      </div>
+      <div class="sheet-modal-inner" style="overflow-y:auto;padding:12px 16px 20px;">
+
+        ${membersLoading ? $h`
+          <div class="hapm-loading"><span class="preloader" style="width:22px;height:22px;"></span></div>
+        ` : $h`
+
+          <!-- User tersedia untuk ditambahkan -->
+          ${allAuthUsers.filter(u => !members.some(m => m.id_auth_users === u.id_auth_users)).length > 0 ? $h`
+            <div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">
+              Tambah Member
+            </div>
+            ${allAuthUsers
+              .filter(u => !members.some(m => m.id_auth_users === u.id_auth_users))
+              .map((u) => $h`
+                <div class="hapm-member-row">
+                  <div style="display:flex;align-items:center;gap:10px;">
+                    <div style="width:32px;height:32px;background:rgba(148,163,184,0.12);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                      <i class="material-icons" style="font-size:16px;color:#94a3b8;">person_add</i>
+                    </div>
+                    <div>
+                      <div style="font-weight:600;font-size:13px;">${u.username}</div>
+                      ${u.description ? $h`<div style="font-size:11px;color:#94a3b8;">${u.description}</div>` : ''}
+                    </div>
+                  </div>
+                  <div style="display:flex;align-items:center;gap:6px;">
+                    <span class="hapm-badge ${u.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}"
+                      style="font-size:10px;">${u.enabled ? 'Aktif' : 'Nonaktif'}</span>
+                    <button class="button button-small hapm-btn-primary"
+                      style="height:28px;padding:0 10px;font-size:12px;"
+                      @click=${() => addMember(u)}>
+                      <i class="material-icons" style="font-size:14px;margin-right:2px;">add</i>Tambah
+                    </button>
+                  </div>
+                </div>
+              `)}
+            <div style="height:1px;background:var(--hapm-card-border);margin:14px 0;"></div>
+          ` : allAuthUsers.length > 0 ? $h`
+            <div style="font-size:12px;color:#94a3b8;text-align:center;padding:8px 0 16px;font-style:italic;">
+              Semua auth user sudah menjadi member group ini.
+            </div>
+            <div style="height:1px;background:var(--hapm-card-border);margin:0 0 14px;"></div>
+          ` : ''}
+
+          <!-- Member aktif di group ini -->
+          ${members.length === 0 ? $h`
+            <div style="text-align:center;padding:20px 0;color:#94a3b8;font-size:13px;">
+              <i class="material-icons" style="font-size:32px;display:block;margin-bottom:8px;">person_off</i>
+              Group ini belum memiliki member
+            </div>
+          ` : $h`
+            <div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:8px;">
+              ${members.length} Member
+            </div>
+            ${members.map((m) => $h`
+              <div class="hapm-member-row">
+                <div style="display:flex;align-items:center;gap:10px;">
+                  <div style="width:32px;height:32px;background:rgba(59,130,246,0.12);border-radius:50%;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                    <i class="material-icons" style="font-size:16px;color:#3b82f6;">person</i>
+                  </div>
+                  <div>
+                    <div style="font-weight:600;font-size:13px;">${m.username}</div>
+                    ${m.description ? $h`<div style="font-size:11px;color:#94a3b8;">${m.description}</div>` : ''}
+                  </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;">
+                  <span class="hapm-badge ${m.enabled ? 'hapm-badge-success' : 'hapm-badge-offline'}"
+                    style="font-size:10px;">${m.enabled ? 'Aktif' : 'Nonaktif'}</span>
+                  <a href="#" class="hapm-btn-icon danger" style="width:28px;height:28px;"
+                    @click=${(e) => { e.preventDefault(); removeMember(m); }}>
+                    <i class="material-icons" style="font-size:16px;">remove_circle_outline</i>
+                  </a>
+                </div>
+              </div>
+            `)}
+          `}
+        `}
+
+      </div>
+    </div>
+
+  </div>
+</template>
+<script>
+  import authUserService     from '../../services/auth-user.service.js';
+  import authGroupService    from '../../services/auth-group.service.js';
+  import { getUser }         from '../../utils/storage.js';
+  import { formatDateShort } from '../../utils/format.js';
+
+  export default (props, { $on, $f7, $update }) => {
+    let currentUser = null;
+    let canWrite    = false;
+    let activeTab   = 'auth-users';
+
+    const mkState = () => ({
+      loading: false, items: [], q: '', start: 0, total: 0,
+      allLoaded: false, allow: true, showSearch: false, searchTimer: null,
+    });
+    let s = { auth: mkState(), grp: mkState() };
+    let loaded = { 'auth-users': false, 'auth-groups': false };
+
+    const getKey   = (tab) => tab === 'auth-users' ? 'auth' : 'grp';
+    const activeSt = () => s[getKey(activeTab)];
+
+    // ── Data loading ───────────────────────────────────────────
+    const loadData = async (tab) => {
+      const ts = s[getKey(tab)];
+      ts.loading = true; ts.items = []; ts.start = 0; ts.allLoaded = false; ts.allow = true;
+      $update();
+      try {
+        const params = { q: ts.q || undefined, start: 0, limit: 20 };
+        const res = tab === 'auth-users'
+          ? await authUserService.getList(params)
+          : await authGroupService.getList(params);
+        const items  = res.data?.items ?? [];
+        ts.total     = res.data?.total  ?? 0;
+        ts.items     = items;
+        ts.start     = items.length;
+        ts.allLoaded = ts.start >= ts.total;
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        ts.loading = false;
+        $update();
+      }
+    };
+
+    const loadMore = async (tab) => {
+      const ts = s[getKey(tab)];
+      if (ts.allLoaded || !ts.allow || ts.loading) return;
+      ts.allow = false;
+      try {
+        const params = { q: ts.q || undefined, start: ts.start, limit: 20 };
+        const res = tab === 'auth-users'
+          ? await authUserService.getList(params)
+          : await authGroupService.getList(params);
+        const items  = res.data?.items ?? [];
+        ts.items     = [...ts.items, ...items];
+        ts.start    += items.length;
+        ts.total     = res.data?.total ?? ts.total;
+        ts.allLoaded = ts.start >= ts.total;
+      } catch (_) {}
+      finally { ts.allow = true; $update(); }
+    };
+
+    const onInfiniteAuth = () => { const ts = s.auth; if (!ts.allLoaded && ts.allow && !ts.loading) loadMore('auth-users'); };
+    const onInfiniteGrp  = () => { const ts = s.grp;  if (!ts.allLoaded && ts.allow && !ts.loading) loadMore('auth-groups'); };
+
+    // ── Tab switching ──────────────────────────────────────────
+    const onTabShow = (tabEl) => {
+      const key = tabEl.id.replace('ul-', '');
+      activeTab = key;
+      $update();
+      if (!loaded[key]) {
+        loaded[key] = true;
+        loadData(key);
+      }
+    };
+
+    // ── Search ─────────────────────────────────────────────────
+    const toggleSearch = (e) => {
+      e.preventDefault();
+      const ts = activeSt();
+      ts.showSearch = !ts.showSearch;
+      if (!ts.showSearch && ts.q) { ts.q = ''; loadData(activeTab); }
+      else $update();
+    };
+
+    const onSearch = (e, tab) => {
+      const ts = s[getKey(tab)];
+      ts.q = e.target.value;
+      clearTimeout(ts.searchTimer);
+      ts.searchTimer = setTimeout(() => loadData(tab), 400);
+    };
+
+    const clearSearch = (tab) => {
+      s[getKey(tab)].q = '';
+      loadData(tab);
+    };
+
+    const openAdd = () => {
+      if (activeTab === 'auth-users')  openAddAuthUser();
+      if (activeTab === 'auth-groups') openAddAuthGroup();
+    };
+
+    // ── Auth Users ─────────────────────────────────────────────
+    let authUserForm = { id: null, username: '', password: '', description: '', enabled: true };
+
+    const openAddAuthUser = () => {
+      authUserForm = { id: null, username: '', password: '', description: '', enabled: true };
+      $update();
+      $f7.sheet.open('#sheet-ul-auth-user');
+      requestAnimationFrame(() => {
+        const cb = document.querySelector('#sheet-ul-auth-user input[name="ul_auth_user_enabled"]');
+        if (cb) cb.checked = true;
+      });
+    };
+
+    const openEditAuthUser = (u) => {
+      authUserForm = { id: u.id_auth_users, username: u.username, password: '', description: u.description || '', enabled: u.enabled };
+      $update();
+      $f7.sheet.open('#sheet-ul-auth-user');
+      requestAnimationFrame(() => {
+        const cb = document.querySelector('#sheet-ul-auth-user input[name="ul_auth_user_enabled"]');
+        if (cb) cb.checked = u.enabled;
+      });
+    };
+
+    const saveAuthUser = async () => {
+      if (!authUserForm.username) { $f7.toast.show({ text: 'Username wajib diisi', closeTimeout: 2500 }); return; }
+      if (!authUserForm.id && !authUserForm.password) { $f7.toast.show({ text: 'Password wajib diisi', closeTimeout: 2500 }); return; }
+      try {
+        const payload = { username: authUserForm.username, password: authUserForm.password, description: authUserForm.description, enabled: authUserForm.enabled };
+        if (authUserForm.id) await authUserService.update(authUserForm.id, payload);
+        else                  await authUserService.create(payload);
+        $f7.sheet.close('#sheet-ul-auth-user');
+        $f7.toast.show({ text: authUserForm.id ? 'Auth user diupdate' : 'Auth user dibuat', closeTimeout: 2000 });
+        await loadData('auth-users');
+      } catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+    };
+
+    const deleteAuthUser = (u) => {
+      $f7.dialog.confirm(`Hapus auth user "${u.username}"?`, 'Konfirmasi Hapus', async () => {
+        try {
+          await authUserService.delete(u.id_auth_users);
+          $f7.toast.show({ text: 'Auth user dihapus', closeTimeout: 2000 });
+          await loadData('auth-users');
+        } catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+      });
+    };
+
+    // ── Auth Groups ────────────────────────────────────────────
+    let authGroupForm = { id: null, group_name: '', description: '', enabled: true };
+
+    const openAddAuthGroup = () => {
+      authGroupForm = { id: null, group_name: '', description: '', enabled: true };
+      $update();
+      $f7.sheet.open('#sheet-ul-auth-group');
+      requestAnimationFrame(() => {
+        const cb = document.querySelector('#sheet-ul-auth-group input[name="ul_auth_group_enabled"]');
+        if (cb) cb.checked = true;
+      });
+    };
+
+    const openEditAuthGroup = (g) => {
+      authGroupForm = { id: g.id_auth_groups, group_name: g.group_name, description: g.description || '', enabled: g.enabled };
+      $update();
+      $f7.sheet.open('#sheet-ul-auth-group');
+      requestAnimationFrame(() => {
+        const cb = document.querySelector('#sheet-ul-auth-group input[name="ul_auth_group_enabled"]');
+        if (cb) cb.checked = g.enabled;
+      });
+    };
+
+    const saveAuthGroup = async () => {
+      if (!authGroupForm.group_name) { $f7.toast.show({ text: 'Nama group wajib diisi', closeTimeout: 2500 }); return; }
+      try {
+        const payload = { group_name: authGroupForm.group_name, description: authGroupForm.description, enabled: authGroupForm.enabled };
+        if (authGroupForm.id) await authGroupService.update(authGroupForm.id, payload);
+        else                   await authGroupService.create(payload);
+        $f7.sheet.close('#sheet-ul-auth-group');
+        $f7.toast.show({ text: authGroupForm.id ? 'Group diupdate' : 'Group dibuat', closeTimeout: 2000 });
+        await loadData('auth-groups');
+      } catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+    };
+
+    const deleteAuthGroup = (g) => {
+      $f7.dialog.confirm(`Hapus group "${g.group_name}"?`, 'Konfirmasi Hapus', async () => {
+        try {
+          await authGroupService.delete(g.id_auth_groups);
+          $f7.toast.show({ text: 'Group dihapus', closeTimeout: 2000 });
+          await loadData('auth-groups');
+        } catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+      });
+    };
+
+    // ── Member management ──────────────────────────────────────
+    let membersGroup = null, members = [], allAuthUsers = [], membersLoading = false;
+
+    const openMembers = async (g) => {
+      membersGroup   = g;
+      members        = [...(g.members || [])];
+      allAuthUsers   = [];
+      membersLoading = true;
+      $update();
+      $f7.sheet.open('#sheet-ul-members');
+      try {
+        const uRes   = await authUserService.getList({ limit: 500 });
+        allAuthUsers = uRes.data?.items ?? [];
+      } catch (err) {
+        $f7.toast.show({ text: err.message, closeTimeout: 3000 });
+      } finally {
+        membersLoading = false;
+        $update();
+      }
+    };
+
+    const addMember = async (u) => {
+      try {
+        await authGroupService.addMember(membersGroup.id_auth_groups, u.id_auth_users);
+        members = [...members, u];
+        const grpItem = s.grp.items.find(x => x.id_auth_groups === membersGroup.id_auth_groups);
+        if (grpItem) grpItem.members = [...members];
+        $update();
+        $f7.toast.show({ text: `${u.username} ditambahkan ke group`, closeTimeout: 2000 });
+      } catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+    };
+
+    const removeMember = (m) => {
+      $f7.dialog.confirm(`Hapus ${m.username} dari group ini?`, 'Konfirmasi', async () => {
+        try {
+          await authGroupService.removeMember(membersGroup.id_auth_groups, m.id_auth_users);
+          members = members.filter(x => x.id_auth_users !== m.id_auth_users);
+          const grpItem = s.grp.items.find(x => x.id_auth_groups === membersGroup.id_auth_groups);
+          if (grpItem) grpItem.members = [...members];
+          $update();
+          $f7.toast.show({ text: `${m.username} dihapus dari group`, closeTimeout: 2000 });
+        } catch (err) { $f7.dialog.alert(err.message, 'Gagal'); }
+      });
+    };
+
+    // ── Lifecycle ──────────────────────────────────────────────
+    $on('pageAfterIn', () => {
+      currentUser = getUser();
+      const role  = currentUser?.role;
+      canWrite    = role === 'superadmin' || role === 'admin';
+      s = { auth: mkState(), grp: mkState() };
+      loaded = { 'auth-users': false, 'auth-groups': false };
+      activeTab = 'auth-users';
+      $update();
+      $f7.on('tabShow', onTabShow);
+      loadData('auth-users');
+      loaded['auth-users'] = true;
+    });
+
+    $on('pageBeforeOut', () => {
+      $f7.off('tabShow', onTabShow);
+    });
+
+    return $render;
+  };
+</script>
