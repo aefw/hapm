@@ -6,6 +6,9 @@ import 'framework7/css/bundle';
 
 // Import Icons and App Custom Styles
 import '../css/icons.css';
+import '../plugins/uikit3.css';
+import '../plugins/aefw.css';
+import '../plugins/aefw-custom.css';
 import '../css/app.css';
 
 // Import Capacitor APIs
