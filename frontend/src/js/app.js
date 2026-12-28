@@ -4,8 +4,16 @@ import Framework7, { getDevice } from 'framework7/bundle';
 // Import F7 Styles
 import 'framework7/css/bundle';
 
+// UIkit 3 (versi 3 latest, di-bundle lokal — bukan CDN — supaya tetap patuh
+// CSP backend yang hanya izinkan script-src/style-src 'self').
+import UIkit from 'uikit';
+import UIkitIcons from 'uikit/dist/js/uikit-icons';
+import 'uikit/dist/css/uikit.min.css';
+UIkit.use(UIkitIcons);
+
 // Import Icons and App Custom Styles
 import '../css/icons.css';
+// plugins/uikit3.css, aefw.css, aefw-custom.css: class TAMBAHAN di luar UIkit resmi
 import '../plugins/uikit3.css';
 import '../plugins/aefw.css';
 import '../plugins/aefw-custom.css';
