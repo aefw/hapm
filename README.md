@@ -529,6 +529,32 @@ Melindungi domain routing dengan **HTTP Basic Auth** langsung di level HAProxy.
 | POST | `/api/v1/auth-groups/{id}/members` | Admin | Tambah member ke group |
 | DELETE | `/api/v1/auth-groups/{id}/members/{userID}` | Admin | Hapus member dari group |
 
+#### Exclude Path dari Basic Auth (`auth_exclude_paths`)
+
+Domain yang punya Auth Group aktif bisa mengecualikan path tertentu dari Basic Auth — berguna untuk endpoint seperti webhook atau health check yang harus tetap bisa diakses publik walau sisanya diproteksi.
+
+Field `auth_exclude_paths` pada payload `POST/PUT /api/v1/domains` berisi **satu path prefix per baris** (dipisah `\n`):
+
+```json
+{
+  "domain_name": "app.example.com",
+  "id_auth_groups": 1,
+  "auth_exclude_paths": "/api/webhook\n/health"
+}
+```
+
+Dicocokkan ke HAProxy sebagai ACL `path_beg` — jadi sifatnya **prefix match terhadap path saja (query string diabaikan)**, bukan exact match. Dengan `auth_exclude_paths` berisi `/health`, ketiga contoh berikut sama-sama ter-exclude dari Basic Auth:
+
+| Request | Ter-exclude? |
+|---|---|
+| `/health` | ✅ |
+| `/health?key=value` | ✅ (query string tidak ikut dicocokkan) |
+| `/health/param/` | ✅ (prefix `/health` cocok) |
+
+⚠️ Karena prefix match, `/health` juga ikut meng-exclude path lain yang kebetulan berawalan sama persis, misalnya `/healthcheck`. Kalau butuh lebih spesifik, tambahkan baris terpisah (`/health` dan `/health/`) — namun tetap bukan exact match murni, hanya mempersempit prefix-nya.
+
+Validasi (wajib diawali `/`, karakter aman saja, maks 255 karakter per baris) dilakukan ulang di backend — bukan hanya di frontend — sebelum disimpan.
+
 ---
 
 ### TCP Services / Port Balancing
