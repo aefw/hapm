@@ -67,6 +67,7 @@ vendor/
 
 # ─── AI/Dev documentation (local only, tidak untuk repo publik) ─────────────
 /frontend/Hapm.txt
+/README-DEV.md
 
 # ─── IDE & Editor ────────────────────────────────────────────────────────────
 .idea/
